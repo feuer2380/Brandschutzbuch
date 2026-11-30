@@ -115,8 +115,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.40';
-var APP_STAND = '25.11.2026 11:20';
+var APP_VERSION = '2.41';
+var APP_STAND = '30.11.2026 14:20';
 var UPD = null;
 function verText() { return 'Version ' + APP_VERSION + ' vom ' + APP_STAND; }
 function verFooter() {
@@ -1009,6 +1009,7 @@ function dbOpen(cb) {
   req.onerror = function () { idb = null; loadLS(); fin(); };
 }
 function save(coll, done) {
+  if (coll !== '_sync' && coll !== 'settings') NEU_ZEICHNEN = true;
   try { cloudNachSave(coll); } catch (eC) {}
   if (idb) {
     try {
@@ -1044,7 +1045,12 @@ function modal(title, body, buttons, guard) {
   $('modalWrap').className = '';
   $('mBody').scrollTop = 0;
 }
-function closeModal() { if (DIKT) { try { var dk = DIKT; DIKT = null; dk.stop(); } catch (e) {} } $('modalWrap').className = 'hidden'; MODAL_GUARD = null; BEG = null; SIG = null; }
+function closeModal() {
+  if (DIKT) { try { var dk = DIKT; DIKT = null; dk.stop(); } catch (e) {} } $('modalWrap').className = 'hidden'; MODAL_GUARD = null; BEG = null; SIG = null;
+  /* wurde im Fenster etwas gespeichert (z. B. Datum geändert), Ansicht dahinter gleich aktualisieren */
+  if (NEU_ZEICHNEN) { NEU_ZEICHNEN = false; setTimeout(function () { if ($('modalWrap').className === 'hidden') { var y = window.pageYOffset || 0; render(); window.scrollTo(0, y); } }, 0); }
+}
+var NEU_ZEICHNEN = false;
 function closeModalAsk() { if (MODAL_GUARD) { var g = MODAL_GUARD; MODAL_GUARD = null; ask(g, function () { closeModal(); }); return; } closeModal(); }
 function ask(text, fn, okLabel) {
   modal('Bitte bestätigen', '<p style="margin:14px 0">' + esc(text) + '</p>', [
@@ -2208,7 +2214,7 @@ function begTerminDatum(bid, alt) {
       if (b.datum === alt) b.datum = neu;
       if (!b.begonnen || b.begonnen === alt || neu < b.begonnen) b.begonnen = ts.length ? ts[0].datum : neu;
       for (var m = 0; m < DB.maengel.length; m++) if (DB.maengel[m].begehungId === bid && DB.maengel[m].datum === alt) DB.maengel[m].datum = neu;
-      save('begehungen'); save('maengel'); toast('Datum geändert auf ' + fmtD(neu)); showBegehung(bid);
+      save('begehungen'); save('maengel'); render(); toast('Datum geändert auf ' + fmtD(neu)); showBegehung(bid);
     } }]);
 }
 function fragenTxt(n) { return n + (n === 1 ? ' Frage' : ' Fragen'); }
