@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.45';
-var APP_STAND = '25.12.2026 12:15';
+var APP_VERSION = '2.46';
+var APP_STAND = '25.12.2026 14:00';
 var UPD = null;
 function verText() { return 'Version ' + APP_VERSION + ' vom ' + APP_STAND; }
 function verFooter() {
@@ -4005,6 +4005,7 @@ var SYNC = { bereit: false, still: false, laedt: false, fs: null, user: null, un
 
 function cloudAn() { try { return localStorage.getItem('bsb_cloud') === '1'; } catch (e) { return false; } }
 function cloudSichtbar() {
+  if (aufEigenemServer()) return true;
   var m = false; try { m = localStorage.getItem('bsb_cloudsicht') === '1'; } catch (e) {}
   if (/cloud/i.test(location.search + location.hash)) { m = true; try { localStorage.setItem('bsb_cloudsicht', '1'); } catch (e2) {} }
   return m || cloudAn() || normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0;
@@ -4026,8 +4027,8 @@ function geraetName() { var n = navigator.userAgent || ''; return /iPhone/.test(
 /* Status */
 function cloudStatusText() {
   var s = SYNC.status;
-  if (s === 'ok') return '<span style="color:var(--ok);font-weight:700">&#9729; Verbunden</span> - alle Geräte sehen dieselben Daten' + (SYNC.user ? '<br>Angemeldet als ' + esc(SYNC.user) : '') + (Object.keys(SYNC.unterwegs).length ? '<br>Wird übertragen ...' : '');
-  if (s === 'verbinde') return '&#9729; Verbinde ...';
+  if (s === 'ok') return '<span style="color:var(--ok);font-weight:700">&#9729; Verbunden' + (SYNC.mysql ? ' mit der Server-Datenbank' : '') + '</span> - alle Geräte sehen dieselben Daten' + (SYNC.user && !SYNC.mysql ? '<br>Angemeldet als ' + esc(SYNC.user) : '') + (Object.keys(SYNC.unterwegs).length ? '<br>Wird übertragen ...' : '');
+  if (s === 'verbinde') return '&#9729; Verbinde ...' + (SYNC.info ? '<br>' + esc(SYNC.info) : '');
   if (s === 'login') return '<span style="color:var(--red2);font-weight:700">&#9729; Nicht angemeldet</span> - bitte mit dem Firmen-Konto anmelden.';
   if (s === 'offline') return '<span style="color:#b45309;font-weight:700">&#9729; Offline</span> - Eintragungen werden gespeichert und übertragen, sobald wieder Internet da ist.' + (SYNC.info ? '<br>' + esc(SYNC.info) : '');
   if (s === 'fehler') return '<span style="color:var(--red2);font-weight:700">&#9729; Fehler beim Abgleich</span><br>' + esc(SYNC.info || '');
@@ -4040,7 +4041,7 @@ function statusSetzen(s, info) {
 }
 function cloudFussText() {
   var s = SYNC.status;
-  return s === 'ok' ? '&#9729; Live-Abgleich aktiv' : s === 'offline' ? '&#9729; offline' : s === 'login' ? '&#9729; nicht angemeldet' : s === 'fehler' ? '&#9729; Abgleich-Fehler' : '&#9729; verbinde ...';
+  return s === 'ok' ? (SYNC.mysql ? '&#9729; Server-Datenbank verbunden' : '&#9729; Live-Abgleich aktiv') : s === 'offline' ? '&#9729; offline' : s === 'login' ? '&#9729; nicht angemeldet' : s === 'fehler' ? '&#9729; Abgleich-Fehler' : '&#9729; verbinde ...';
 }
 function cloudFuss() { return cloudAn() ? '<div style="text-align:center;font-size:12px;color:var(--mut);margin-bottom:6px" onclick="openSettings()"><span id="cloudFuss">' + cloudFussText() + '</span></div>' : ''; }
 function cloudFehler(er) {
@@ -4060,6 +4061,7 @@ function ladeSkripte(urls, ok, fehler) {
   })();
 }
 function cloudStart() {
+  if (cloudAn() && syncArt() === 'mysql') { myStart(); return; }
   if (!cloudAn() || SYNC.laedt || SYNC.fs) return;
   statusSetzen('verbinde');
   if (window.firebase && firebase.firestore && firebase.auth) { cloudInit(); return; }
@@ -4134,7 +4136,7 @@ function cloudSnap(snap) {
 /* Abgleich eines Eintrags: Basis = letzter gemeinsamer Stand */
 function abgleichKey(k, g) {
   var w = SYNC.wolke[k] || { j: undefined, h: '' };
-  if (w.unvollst || SYNC.unterwegs[k] !== undefined) return;
+  if (w.unvollst || w.fehlt || SYNC.unterwegs[k] !== undefined) return;
   var p = k.indexOf('|'), c = k.substr(0, p), id = k.substr(p + 1);
   if (COLLS.indexOf(c) < 0) return;
   var B = syncMeta().base[k], jl = lokalJson(c, id), hl = sHash(jl);
@@ -4176,6 +4178,7 @@ function uebernehmen(c, id, j, g) {
   for (y in r) a[y] = r[y];
 }
 function hochladen(k, c, id, j) {
+  if (SYNC.mysql) { myHochladen(k, j); return; }
   if (!SYNC.fs || !SYNC.user) return;
   var h = sHash(j);
   if (SYNC.unterwegs[k] === h) return;
@@ -4273,22 +4276,28 @@ function vorlagenAngleichen(g) {
 function cloudEinstellungen() {
   if (!cloudSichtbar()) return '';
   var h = '<div class="grp">Gemeinsam nutzen (Live-Abgleich)</div>';
-  if (!cloudAn()) return h + '<p class="small" style="line-height:1.5">Mehrere Geräte (z. B. Ihr Handy und der PC im Büro) arbeiten mit <b>denselben Daten</b>. Was auf einem Gerät eingetragen wird, erscheint sofort auf den anderen. Anmeldung mit dem Firmen-Konto (wie bei der Brandschutzverwaltung).</p>' +
-    '<button class="btn pri full" onclick="cloudEinschalten()">Live-Abgleich einschalten</button>';
+  if (!cloudAn()) return h + '<p class="small" style="line-height:1.5">Mehrere Geräte (z. B. Ihr Handy und der PC im Büro) arbeiten mit <b>denselben Daten</b>. Was auf einem Gerät eingetragen wird, erscheint auf den anderen.</p>' +
+    '<button class="btn' + (aufEigenemServer() ? ' pri' : '') + ' full" onclick="myEinrichten()">Server-Datenbank (MySQL) einrichten</button>' +
+    '<button class="btn' + (aufEigenemServer() ? '' : ' pri') + ' full" style="margin-top:8px" onclick="cloudEinschalten()">Live-Abgleich (Firebase, Firmen-Konto)</button>';
   h += '<p class="small" id="cloudStat" style="line-height:1.5">' + cloudStatusText() + '</p>';
-  if (SYNC.status === 'login') h += '<button class="btn pri full" onclick="cloudLogin()">Anmelden</button>';
+  if (SYNC.mysql || syncArt() === 'mysql') h += '<p class="small">Server: ' + esc(myKonf().url || '') + '</p><button class="btn full" style="margin-bottom:8px" onclick="myEinrichten()">Server-Adresse / Schlüssel ändern</button>';
+  else if (SYNC.status === 'login') h += '<button class="btn pri full" onclick="cloudLogin()">Anmelden</button>';
   h += '<button class="btn full" onclick="cloudJetzt()">Jetzt abgleichen</button>' +
     '<button class="btn full" style="margin-top:8px" onclick="cloudAusschalten()">Auf diesem Gerät ausschalten</button>';
   return h;
 }
 function cloudEinschalten() {
-  try { localStorage.setItem('bsb_cloud', '1'); } catch (e) {}
+  try { localStorage.setItem('bsb_cloud', '1'); localStorage.setItem('bsb_sync_art', 'firebase'); } catch (e) {}
   closeModal(); toast('Live-Abgleich wird eingeschaltet ...');
   if (SYNC.fs) { if (!firebase.auth().currentUser) cloudLogin(); else if (!SYNC.unsub) cloudHoeren(); }
   else cloudStart();
   setTimeout(function () { if (SYNC.status === 'login' && $('modalWrap').className === 'hidden') cloudLogin(); }, 2500);
 }
 function cloudJetzt() {
+  if (syncArt() === 'mysql') {
+    if (!SYNC.bereit) { myStart(); toast('Verbinde ...'); return; }
+    myPoll(function () { abgleichAlles(false); var e = $('cloudStat'); if (e) e.innerHTML = cloudStatusText(); }); toast('Abgleich läuft'); return;
+  }
   if (!SYNC.fs) { cloudStart(); toast('Verbinde ...'); return; }
   if (!SYNC.user) { cloudLogin(); return; }
   if (!SYNC.unsub) { cloudHoeren(); toast('Verbinde ...'); return; }
@@ -4298,11 +4307,120 @@ function cloudJetzt() {
 }
 function cloudAusschalten() {
   ask('Live-Abgleich auf diesem Gerät ausschalten? Die Daten bleiben auf dem Gerät, werden aber nicht mehr mit den anderen Geräten abgeglichen.', function () {
-    try { localStorage.setItem('bsb_cloud', '0'); } catch (e) {}
+    try { localStorage.setItem('bsb_cloud', '0'); localStorage.removeItem('bsb_sync_art'); } catch (e) {}
+    if (SYNC.mysql) { location.reload(); return; }
     try { if (SYNC.unsub) SYNC.unsub(); firebase.auth().signOut().then(function () { location.reload(); }, function () { location.reload(); }); } catch (e) { location.reload(); }
   }, 'Ausschalten');
 }
-window.addEventListener('online', function () { if (cloudAn() && !SYNC.fs) cloudStart(); });
+window.addEventListener('online', function () { if (cloudAn() && syncArt() === 'mysql') { if (!SYNC.bereit) myStart(); else myPoll(); } else if (cloudAn() && !SYNC.fs) cloudStart(); });
+/* ---------- Server-Datenbank (MySQL über bsb-api.php am eigenen Server) - gleicher Abgleich wie Live-Abgleich ---------- */
+function syncArt() { try { return localStorage.getItem('bsb_sync_art') || 'firebase'; } catch (e) { return 'firebase'; } }
+function myKonf() { try { return JSON.parse(localStorage.getItem('bsb_mysql') || '{}') || {}; } catch (e) { return {}; } }
+function myKonfSpeichern(k) { try { localStorage.setItem('bsb_mysql', JSON.stringify(k)); } catch (e) {} }
+function myStandardUrl() { var u = String(location.href).split('#')[0].split('?')[0]; return /^https?:/.test(u) ? u.replace(/[^\/]*$/, '') + 'bsb-api.php' : ''; }
+function aufEigenemServer() { return /(^|\.)loeschtechnik\.at$/i.test(location.hostname); }
+function myApi(aktion, body, cb, konf) {
+  var k = konf || myKonf(), url = String(k.url || '').replace(/\s+/g, ''), fertig = false;
+  if (!url) { cb('Keine Server-Adresse eingetragen'); return; }
+  if (!/\.php$/i.test(url)) url = url.replace(/\/+$/, '') + '/bsb-api.php';
+  var t = setTimeout(function () { if (fertig) return; fertig = true; cb('Server antwortet nicht'); }, 60000);
+  fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'aktion=' + aktion, {
+    method: body ? 'POST' : 'GET', cache: 'no-store',
+    headers: body ? { 'Content-Type': 'application/json', 'X-Api-Key': k.key || '' } : { 'X-Api-Key': k.key || '' },
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function (r) {
+    return r.text().then(function (tx) {
+      if (fertig) return; fertig = true; clearTimeout(t);
+      var d = null; try { d = JSON.parse(tx); } catch (e) {}
+      if (!r.ok || !d || !d.ok) cb((d && d.fehler) ? d.fehler : ('Server-Fehler (HTTP ' + r.status + ')')); else cb(null, d);
+    });
+  })['catch'](function () { if (fertig) return; fertig = true; clearTimeout(t); cb('offline'); });
+}
+function myFehler(er) { if (er === 'offline') statusSetzen('offline'); else statusSetzen('fehler', er); }
+function myStart() {
+  if (SYNC.myLaeuft) return;
+  SYNC.myLaeuft = true; SYNC.mysql = true; statusSetzen('verbinde');
+  myApi('liste', null, function (er, d) {
+    if (er) { SYNC.myLaeuft = false; myFehler(er); setTimeout(myStart, 30000); return; }
+    var w = {}, fehlt = [], i;
+    for (i = 0; i < d.zeilen.length; i++) {
+      var z = d.zeilen[i];
+      if (+z.geloescht) { w[z.k] = { j: undefined, h: '' }; continue; }
+      w[z.k] = { j: null, h: z.hash, fehlt: true };
+      var p = z.k.indexOf('|'), c = z.k.substr(0, p), id = z.k.substr(p + 1);
+      if (COLLS.indexOf(c) >= 0 && sHash(lokalJson(c, id)) !== z.hash) fehlt.push(z.k);
+    }
+    SYNC.wolke = w; SYNC.rev = +d.rev || 0;
+    var n = 0;
+    (function holen() {
+      if (n >= fehlt.length) { SYNC.myLaeuft = false; SYNC.user = 'Server-Datenbank'; abgleichAlles(true); myPollStarten(); return; }
+      var teil = fehlt.slice(n, n + 15); n += 15;
+      statusSetzen('verbinde', 'Lade Daten vom Server ... ' + Math.min(n, fehlt.length) + ' / ' + fehlt.length);
+      myApi('holen', { keys: teil }, function (er2, d2) {
+        if (er2) { SYNC.myLaeuft = false; myFehler(er2); setTimeout(myStart, 30000); return; }
+        for (var q = 0; q < d2.zeilen.length; q++) { var y = d2.zeilen[q]; SYNC.wolke[y.k] = +y.geloescht ? { j: undefined, h: '' } : { j: y.json, h: y.hash }; }
+        holen();
+      });
+    })();
+  });
+}
+function myPollStarten() {
+  if (SYNC.myPoll) return;
+  SYNC.myPoll = setInterval(function () { if (!document.hidden) myPoll(); }, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && SYNC.bereit && SYNC.mysql) myPoll(); });
+}
+function myPoll(fertig) {
+  if (!SYNC.bereit || SYNC.myPollLaeuft) { if (fertig) fertig(); return; }
+  SYNC.myPollLaeuft = true;
+  var g = {}, betroffen = {};
+  (function weiter() {
+    myApi('seit&rev=' + (SYNC.rev || 0), null, function (er, d) {
+      if (er) { SYNC.myPollLaeuft = false; myFehler(er); if (fertig) fertig(); return; }
+      for (var i = 0; i < d.zeilen.length; i++) { var z = d.zeilen[i]; SYNC.wolke[z.k] = +z.geloescht ? { j: undefined, h: '' } : { j: z.json, h: z.hash }; betroffen[z.k] = 1; }
+      SYNC.rev = +d.rev || SYNC.rev;
+      if (d.mehr) { weiter(); return; }
+      for (var k in betroffen) abgleichKey(k, g);
+      nachAenderung(g);
+      SYNC.myPollLaeuft = false;
+      if (SYNC.status !== 'ok' && !Object.keys(SYNC.unterwegs).length) statusSetzen('ok');
+      if (fertig) fertig();
+    });
+  })();
+}
+function myHochladen(k, j) {
+  var h = sHash(j);
+  if (SYNC.unterwegs[k] === h) return;
+  SYNC.unterwegs[k] = h;
+  var body = j === undefined ? { geraet: geraetName(), loeschen: [k] } : { geraet: geraetName(), daten: [{ k: k, json: j, hash: h }] };
+  myApi('speichern', body, function (er) {
+    if (SYNC.unterwegs[k] === h) delete SYNC.unterwegs[k];
+    if (er) { myFehler(er); setTimeout(function () { var p = k.indexOf('|'); collHoch(k.substr(0, p)); }, 20000); return; }
+    setBase(k, h); SYNC.wolke[k] = j === undefined ? { j: undefined, h: '' } : { j: j, h: h };
+    SYNC.zuletzt = Date.now();
+    if (!Object.keys(SYNC.unterwegs).length) statusSetzen('ok');
+  });
+}
+function myEinrichten() {
+  var k = myKonf();
+  var h = '<p class="small" style="line-height:1.5">Alle Daten werden in der <b>MySQL-Datenbank auf eurem Server</b> gespeichert und mit allen Geräten abgeglichen, die hier eingerichtet sind. Am Gerät bleibt eine Kopie, damit es auch ohne Internet funktioniert.</p>' +
+    '<label>Server-Adresse</label><input id="my_url" autocapitalize="off" autocorrect="off" placeholder="https://admin.loeschtechnik.at/brandschutzbuch/bsb-api.php" value="' + esc(k.url || myStandardUrl()) + '">' +
+    '<label>Team-Schlüssel</label><input id="my_key" type="password" autocapitalize="off" autocorrect="off" value="' + esc(k.key || '') + '">' +
+    '<div class="small" style="margin-top:6px">Den Schlüssel bekommen Sie vom Server-Betreuer (steht in bsb-config.php).</div><div id="my_st" class="small" style="margin-top:8px"></div>';
+  modal('Server-Datenbank einrichten', h, [{ label: 'Abbrechen', fn: closeModal }, { label: 'Testen und einschalten', cls: 'pri', fn: myTesten }]);
+}
+function myTesten() {
+  var konf = { url: val('my_url'), key: $('my_key') ? $('my_key').value : '' }, st = $('my_st');
+  if (!konf.url || !konf.key) { st.textContent = 'Bitte Adresse und Schlüssel eintragen.'; return; }
+  st.textContent = 'Verbinde ...';
+  myApi('status', null, function (er, d) {
+    if (er) { st.innerHTML = '<span style="color:var(--red2)">' + esc(er === 'offline' ? 'Server nicht erreichbar - Adresse prüfen' : er) + '</span>'; return; }
+    myKonfSpeichern(konf);
+    try { localStorage.setItem('bsb_sync_art', 'mysql'); localStorage.setItem('bsb_cloud', '1'); } catch (e) {}
+    closeModal(); toast('Verbunden - ' + d.anzahl + ' Einträge am Server. Daten werden abgeglichen ...');
+    myStart();
+  }, konf);
+}
+
 
 /* Kleiner QR-Code-Erzeuger (Byte-Modus, Fehlerkorrektur M, Version 1-10) - ohne Internet */
 var QRM = (function () {
@@ -4827,6 +4945,7 @@ function init() {
     render();
     try { cloudSichtbar(); } catch (eS) {}
     if (cloudAn()) setTimeout(cloudStart, 300);
+    else if (aufEigenemServer() && !myKonf().key) setTimeout(function () { if ($('modalWrap').className === 'hidden') myEinrichten(); }, 1200);
     else if (/cloud/i.test(location.search + location.hash)) setTimeout(function () { ask('Live-Abgleich einschalten? Dieses Gerät arbeitet dann mit denselben Daten wie die anderen Geräte der Firma. Anmeldung mit dem Firmen-Konto (wie Brandschutzverwaltung).', cloudEinschalten, 'Einschalten'); }, 900);
     qrAusAdresse();
     setTimeout(function () { checkUpdate(false); }, 1500);
