@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.46';
-var APP_STAND = '25.12.2026 14:00';
+var APP_VERSION = '2.48';
+var APP_STAND = '25.12.2026 15:30';
 var UPD = null;
 function verText() { return 'Version ' + APP_VERSION + ' vom ' + APP_STAND; }
 function verFooter() {
@@ -929,7 +929,32 @@ function isHdr(p) { return String(p).charAt(0) === '#'; }
 function hdrText(p) { return String(p).replace(/^#+\s*/, ''); }
 /* Vierteljährliche Begehung in Gebäuden OHNE monatliche Begehung: die monatlichen Fragen kommen mit dazu
    (Abschnitte mit "Monatlich - ..." gekennzeichnet; Fragen, die es in der Quartals-Checkliste schon gibt, nicht doppelt) */
-function begVorlage(v, g) {
+var STELLE_HDR = {};
+function stelleLabel(st) { return String(st.name || 'Stelle') + (st.ort ? ' – ' + st.ort : ''); }
+function stellenAufklappen(v, g) {
+  var sm = (g && g.stellen) || {};
+  if (!v || !Object.keys(sm).length) return v;
+  var out = [], i = 0, P = v.punkte, geaendert = false;
+  while (i < P.length) {
+    if (!isHdr(P[i])) { out.push(P[i]); i++; continue; }
+    var h = hdrText(P[i]), key = qrPosKeyBasis(h), qs = [], j = i + 1;
+    while (j < P.length && !isHdr(P[j])) { qs.push(P[j]); j++; }
+    var L = sm[key] || [];
+    if (L.length) {
+      geaendert = true;
+      for (var k = 0; k < L.length; k++) { var hx = h + ' · ' + stelleLabel(L[k]); STELLE_HDR[hx] = key + '~' + L[k].id; out.push('# ' + hx); out = out.concat(qs); }
+    } else { out.push(P[i]); out = out.concat(qs); }
+    i = j;
+  }
+  if (!geaendert) return v;
+  return { id: v.id, name: v.name, art: v.art, mitMonat: v.mitMonat, mitStellen: true, punkte: out };
+}
+function begVorlage(v, g, ohneStellen) {
+  g = g || curGeb();
+  var b = begVorlageBasis(v, g);
+  return ohneStellen ? b : stellenAufklappen(b, g);
+}
+function begVorlageBasis(v, g) {
   if (!v || v.art !== 'vierteljaehrlich') return v;
   var vs = aktVorlagen(g), mon = null, i;
   for (i = 0; i < vs.length; i++) if (vs[i].art === 'monatlich') return v;
@@ -1409,6 +1434,7 @@ function viewHome() {
   var bk = DB.settings.letztesBackup;
   if ((anl.length || begs.length) && (!bk || -daysUntil(bk) > 30)) h += '<div class="hint">Die Daten liegen nur auf diesem Gerät. ' + (bk ? 'Letzte Sicherung: ' + fmtD(bk) + '. ' : 'Noch keine Sicherung. ') + '<span class="lnk" onclick="exportBackup()">Jetzt sichern</span></div>';
   h += '<div class="banner"><img src="' + IMG_COVER + '" alt=""></div>';
+  h += '<div class="btns" style="margin:0 0 12px"><button class="btn" style="flex:1" onclick="qrScan()">📷 QR scannen</button><button class="btn" style="flex:1" onclick="qrSeite()">▦ QR-Codes drucken</button></div>';
   h += '<div class="card"><div style="font-size:19px;font-weight:700">' + esc(g.name) + '</div>' + (g.adresse ? '<div class="small">' + esc(g.adresse) + '</div>' : '') + (g.bsb ? '<div class="small">Brandschutzbeauftragte/r: ' + esc(g.bsb) + '</div>' : '') + '<div class="btns"><button class="btn sm" onclick="editGebaeude(\'' + g.id + '\')">Gebäudedaten</button></div></div>';
   h += '<div class="stats">' + stat(anl.length, 'Prüffristen gesamt', 'anl', false) + stat(mo.length, 'Offene Mängel', 'mae', mo.length > 0) + stat(fa.length, 'Prüffristen fällig in 30 Tagen', 'anl', fa.length > 0) + stat(begs.length, 'Begehungen gesamt', 'beg', false) + '</div>';
   h += '<div class="card"><h3>Begehungen</h3>';
@@ -1597,7 +1623,7 @@ function showAnlage(id) {
     var p = pr[j];
     h += '<div class="row" onclick="editPruefung(\'' + id + '\',\'' + p.id + '\')"><div class="m"><div class="t">' + fmtD(p.datum) + '</div><div class="s">' + esc([p.firma, p.pruefer].join(' ').replace(/^\s+|\s+$/g, '') || '-') + (p.bemerkung ? ' - ' + esc(p.bemerkung) : '') + '</div></div>' + (p.ergebnis === 'mangel' ? pill('p-err', 'Mängel') : pill('p-ok', 'i.O.')) + '</div>';
   }
-  h += '<div class="btns" style="margin-top:14px"><button class="btn" onclick="editAnlage(\'' + id + '\')">Bearbeiten</button><button class="btn" onclick="qrEtiketten(\'' + id + '\')">QR-Etikett' + (a.qr ? ' (Nr. ' + a.qr + ')' : '') + '</button><button class="btn" onclick="qrMangel(\'' + id + '\')">📷 Mangel mit Foto</button></div>';
+  h += '<div class="btns" style="margin-top:14px"><button class="btn" onclick="editAnlage(\'' + id + '\')">Bearbeiten</button><button class="btn" onclick="qrEtiketten(\'' + id + '\')">QR-Etikett' + (a.qr ? ' (Nr. ' + a.qr + ')' : '') + '</button><button class="btn" onclick="qrMangel(\'' + id + '\')">📷 Mangel mit Foto</button><button class="btn" onclick="anlCode(\'' + id + '\')">🔗 ' + (a.code ? 'QR-Aufkleber neu einlesen' : 'Vorhandenen QR-Aufkleber verknüpfen') + '</button></div>';
   modal(anlName(a), h, [{ label: 'Schließen', fn: closeModal }, { label: 'Prüfung eintragen', cls: 'pri', fn: function () { editPruefung(id); } }]);
 }
 function editPruefung(aid, pid) {
@@ -1964,7 +1990,7 @@ function viewBegehungen() {
   var y = STATE.begJahr || new Date().getFullYear();
   var h = '<h2>Begehungen</h2>' +
     '<div style="display:flex;align-items:center;justify-content:center;margin-bottom:12px"><button class="btn sm" onclick="STATE.begJahr=' + (y - 1) + ';render()">&#9664;</button><div style="font-size:20px;font-weight:700;margin:0 22px">' + y + '</div><button class="btn sm" onclick="STATE.begJahr=' + (y + 1) + ';render()">&#9654;</button></div>' +
-    '<div class="btns" style="margin-bottom:10px"><button class="btn sm" onclick="qrScan()">📷 QR scannen</button><button class="btn sm" onclick="qrPosEtiketten()">QR-Codes Brandschutzbuch-Punkte</button></div>' + uebCardHtml();
+    '<div class="btns" style="margin-bottom:10px"><button class="btn sm" onclick="qrScan()">📷 QR scannen</button><button class="btn sm" onclick="stellenVerwalten()">Stellen (mehrere Türen, Löscher …)</button><button class="btn sm" onclick="qrSeite()">Alle QR-Codes</button><button class="btn sm" onclick="qrPosEtiketten()">QR-Etiketten / Übersichtsblatt</button></div>' + uebCardHtml();
   var ord = { jaehrlich: 0, halbjaehrlich: 1, vierteljaehrlich: 2, monatlich: 3 };
   var pv = [], sonst = [];
   var AV = aktVorlagen();
@@ -2574,9 +2600,9 @@ function pdfSan(t) {
   if (typeof t !== 'string') return t;
   return t.replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u201e\u201c\u201d\u00ab\u00bb]/g, '"').replace(/[\u201a\u2018\u2019]/g, "'").replace(/\u2026/g, '...').replace(/[\u2022\u00b7]/g, '-').replace(/[^\u0000-\u00ff]/g, '');
 }
-function newDoc() {
+function newDoc(opt) {
   if (!window.jspdf || !window.jspdf.jsPDF) { info('PDF nicht verfügbar', '<p>Das PDF-Modul wurde noch nicht geladen. Bitte die App einmal mit Internetverbindung öffnen - danach funktioniert es auch offline.</p>'); return null; }
-  var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  var doc = new window.jspdf.jsPDF(opt || { unit: 'mm', format: 'a4' });
   if (typeof doc.autoTable !== 'function') { info('PDF nicht verfügbar', '<p>Das Tabellen-Modul fehlt. Bitte mit Internetverbindung neu laden.</p>'); return null; }
   var ot = doc.text, os = doc.splitTextToSize;
   doc.text = function (t) { var a = Array.prototype.slice.call(arguments); a[0] = pdfSan(t); return ot.apply(this, a); };
@@ -4572,8 +4598,102 @@ function qrEtikett(doc, a, g, x, y, W, H, gross) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(gross ? 6.5 : 5);
   doc.text('Brandschutzbuch - QR scannen', tx, y + H - pad - 0.5);
 }
+
+/* ---------- Stellen je Position (mehrere Türen, Löscher, Klappen ...) ---------- */
+function fremdCodeFinde(txt) {
+  var t = String(txt || '').replace(/^\s+|\s+$/g, ''); if (!t) return null;
+  for (var a = 0; a < DB.anlagen.length; a++) if (DB.anlagen[a].code && DB.anlagen[a].code === t) return { a: DB.anlagen[a] };
+  for (var i = 0; i < DB.gebaeude.length; i++) {
+    var g = DB.gebaeude[i], sm = g.stellen || {};
+    for (var k in sm) for (var j = 0; j < sm[k].length; j++) if (sm[k][j].code && sm[k][j].code === t) {
+      var l = qrPosListe(g), key = k + '~' + sm[k][j].id;
+      for (var q = 0; q < l.length; q++) if (l[q].key === key) return { g: g, p: l[q] };
+      return { g: g, p: null };
+    }
+  }
+  return null;
+}
+function stellenListePos(g) {
+  var vs = aktVorlagen(g), out = [], da = {};
+  for (var i = 0; i < vs.length; i++) {
+    var v = begVorlage(vs[i], g, true); if (!isPerArt(v.art)) continue;
+    for (var k = 0; k < v.punkte.length; k++) if (isHdr(v.punkte[k])) {
+      var h = hdrText(v.punkte[k]), key = qrPosKeyBasis(h); if (da[key]) continue; da[key] = 1;
+      out.push({ key: key, titel: h.replace(/^Monatlich - /, ''), art: /^Monatlich - /.test(h) ? 'monatlich' : v.art });
+    }
+  }
+  out.sort(function (a, b) { var x = parseInt(a.key, 10), y = parseInt(b.key, 10); if (isNaN(x)) x = -1; if (isNaN(y)) y = -1; return x - y; });
+  return out;
+}
+function stellenVerwalten() {
+  var g = curGeb(); if (!g) return;
+  var l = stellenListePos(g), sm = g.stellen || {}, mit = '', ohne = '';
+  for (var i = 0; i < l.length; i++) {
+    var n = (sm[l[i].key] || []).length, z = '<div class="row" onclick="stellenPos(\'' + l[i].key + '\')"><div class="m"><div class="t">' + esc(l[i].titel) + '</div><div class="s">' + (n ? n + (n === 1 ? ' Stelle' : ' Stellen') : 'eine Stelle (Standard)') + '</div></div>' + (n ? pill('p-ok', n) : '') + '</div>';
+    if (n) mit += z; else ohne += z;
+  }
+  var h = '<p class="small" style="line-height:1.45">Gibt es etwas <b>mehrfach</b> (z. B. 3 Brandschutztüren, 12 Feuerlöscher, 8 Brandschutzklappen), legen Sie bei der Position die einzelnen <b>Stellen</b> an. Jede Stelle wird bei der Begehung eigens abgefragt, bekommt einen eigenen QR-Code - oder Sie verknüpfen den <b>vorhandenen QR-Aufkleber</b> am Gerät (z. B. aus der Brandschutzverwaltung).</p>' +
+    (mit ? '<div class="grp">Mit Stellen</div>' + mit : '') + '<div class="grp">Alle Positionen</div>' + ohne;
+  modal('Stellen je Position', h, [{ label: 'Fertig', fn: function () { closeModal(); render(); } }]);
+}
+function stellenPos(key) {
+  var g = curGeb(), l = stellenListePos(g), titel = key, i;
+  for (i = 0; i < l.length; i++) if (l[i].key === key) titel = l[i].titel;
+  var L = (g.stellen && g.stellen[key]) || [], h = '<div style="font-weight:700;margin:6px 0 10px">' + esc(titel) + '</div>';
+  if (!L.length) h += '<p class="small">Noch keine Stellen - die Position wird wie bisher einmal pro Gebäude abgefragt.</p>';
+  for (i = 0; i < L.length; i++) h += '<div class="row"><div class="m" onclick="stelleEdit(\'' + key + '\',\'' + L[i].id + '\')"><div class="t">' + esc(stelleLabel(L[i])) + '</div><div class="s">' + (L[i].code ? '🔗 vorhandener QR-Code verknüpft' : 'eigener QR-Code der App') + '</div></div>' +
+    '<button class="btn sm" onclick="stelleCode(\'' + key + '\',\'' + L[i].id + '\')">🔗 QR</button></div>';
+  h += '<div class="grp" style="margin-top:14px">Neue Stelle</div><div class="two"><div><label>Bezeichnung</label><input id="st_n" placeholder="z. B. Tür ' + (L.length + 1) + '"></div><div><label>Standort</label><input id="st_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+    '<button class="btn pri full" style="margin-top:8px" onclick="stelleNeu(\'' + key + '\')">+ Stelle hinzufügen</button>' +
+    '<div class="grp" style="margin-top:14px">Mehrere auf einmal</div><div class="two"><div><label>Name</label><input id="st_mn" placeholder="z. B. Feuerlöscher"></div><div><label>Anzahl</label><input id="st_mz" type="text" inputmode="numeric" placeholder="z. B. 12"></div></div>' +
+    '<button class="btn full" style="margin-top:8px" onclick="stelleMehrere(\'' + key + '\')">Anlegen (Standorte danach eintragen)</button>';
+  modal('Stellen', h, [{ label: 'Zurück', fn: stellenVerwalten }]);
+}
+function stellenSpeichern(g) { save('gebaeude'); STELLE_HDR = {}; }
+function stelleNeu(key) {
+  var g = curGeb(), n = val('st_n'), o = val('st_o');
+  if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
+  g.stellen[key].push({ id: uid(), name: n || ('Stelle ' + (g.stellen[key].length + 1)), ort: o });
+  stellenSpeichern(g); toast('Stelle angelegt'); stellenPos(key);
+}
+function stelleMehrere(key) {
+  var g = curGeb(), n = val('st_mn') || 'Stelle', z = Math.min(200, parseInt(val('st_mz'), 10) || 0);
+  if (!z) { toast('Bitte Anzahl eingeben'); return; }
+  if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
+  var start = g.stellen[key].length;
+  for (var i = 1; i <= z; i++) g.stellen[key].push({ id: uid(), name: n + ' ' + (start + i), ort: '' });
+  stellenSpeichern(g); toast(z + ' Stellen angelegt'); stellenPos(key);
+}
+function stelleEdit(key, sid) {
+  var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st) return;
+  var h = '<label>Bezeichnung</label><input id="se_n" value="' + esc(st.name) + '"><label>Standort</label><input id="se_o" value="' + esc(st.ort || '') + '">' +
+    '<label>Vorhandener QR-Code am Gerät</label><div class="small" style="word-break:break-all">' + (st.code ? esc(st.code) : 'keiner - die App erzeugt einen eigenen Code') + '</div>' +
+    '<div class="btns"><button class="btn sm" onclick="stelleCode(\'' + key + '\',\'' + sid + '\')">🔗 QR einlesen</button>' + (st.code ? '<button class="btn sm" onclick="stelleCodeWeg(\'' + key + '\',\'' + sid + '\')">Verknüpfung lösen</button>' : '') + '</div>' +
+    '<p class="small" style="margin-top:14px">Bereits beantwortete Fragen dieser Stelle bleiben in den Protokollen erhalten.</p>';
+  modal('Stelle bearbeiten', h, [{ label: 'Entfernen', fn: function () { ask('Stelle „' + stelleLabel(st) + '“ entfernen? Bisherige Protokolle bleiben erhalten.', function () { var L = g.stellen[key]; L.splice(L.indexOf(st), 1); if (!L.length) delete g.stellen[key]; stellenSpeichern(g); stellenPos(key); }, 'Entfernen'); } },
+    { label: 'Speichern', cls: 'pri', fn: function () { st.name = val('se_n') || st.name; st.ort = val('se_o'); stellenSpeichern(g); stellenPos(key); } }]);
+}
+function stelleCode(key, sid) {
+  var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st) return;
+  qrScan(function (txt) {
+    var t = String(txt).replace(/^\s+|\s+$/g, ''), schon = fremdCodeFinde(t);
+    if (schon && !(schon.p && schon.p.key === key + '~' + sid)) { info('QR-Code schon vergeben', '<p>Dieser QR-Code ist bereits mit einer anderen Stelle bzw. Prüfstelle verknüpft.</p>'); return; }
+    st.code = t; stellenSpeichern(g); toast('QR-Code verknüpft: ' + stelleLabel(st)); stellenPos(key);
+  }, 'Den vorhandenen QR-Aufkleber von „' + stelleLabel(st) + '“ scannen');
+}
+function stelleCodeWeg(key, sid) { var g = curGeb(), st = findById(g.stellen[key], sid); if (st) { delete st.code; stellenSpeichern(g); } stellenPos(key); }
+/* auch Prüfstellen (Prüffristen) können einen vorhandenen QR-Aufkleber bekommen */
+function anlCode(aid) {
+  var a = findById(DB.anlagen, aid); if (!a) return;
+  qrScan(function (txt) {
+    var t = String(txt).replace(/^\s+|\s+$/g, ''), schon = fremdCodeFinde(t);
+    if (schon && schon.a !== a) { info('QR-Code schon vergeben', '<p>Dieser QR-Code ist bereits verknüpft.</p>'); return; }
+    a.code = t; save('anlagen'); toast('QR-Code verknüpft'); showAnlage(aid);
+  }, 'Den vorhandenen QR-Aufkleber von „' + anlName(a) + '“ scannen');
+}
 /* ---------- QR-Codes für die Punkte des Brandschutzbuchs (Begehungs-Positionen) ---------- */
-function qrPosKey(hdr) { var t = String(hdr).replace(/^Monatlich - /, ''), m = /^Pos\.\s*(\d+)/.exec(t); return m ? m[1] : 'h' + fnv(normTxt(t)).toString(36); }
+function qrPosKeyBasis(hdr) { var t = String(hdr).replace(/^Monatlich - /, ''), m = /^Pos\.\s*(\d+)/.exec(t); return m ? m[1] : 'h' + fnv(normTxt(t)).toString(36); }
+function qrPosKey(hdr) { return STELLE_HDR[hdr] || qrPosKeyBasis(hdr); }
 function qrPosListe(g) {
   var vs = aktVorlagen(g).slice(0), ord = { monatlich: 0, vierteljaehrlich: 1, halbjaehrlich: 2, jaehrlich: 3 }, out = [], da = {};
   vs.sort(function (a, b) { return (ord[a.art] || 9) - (ord[b.art] || 9); });
@@ -4705,6 +4825,91 @@ function qrBilderTeilen(nur) {
   toast(l.length + (l.length === 1 ? ' Bild wird gespeichert' : ' Bilder werden gespeichert'));
 }
 function qrBildEinzeln(i) { qrBilderTeilen(i); }
+
+/* ---------- QR-Codes-Seite: alle Codes eines Gebäudes auf einen Blick - einzeln speichern, kopieren, drucken ---------- */
+var QRS = { liste: [], gr: '50x50', such: '' };
+function qrAlleItems(g) {
+  var out = [], artB = { monatlich: 'Monatliche Begehung', vierteljaehrlich: 'Vierteljährliche Begehung', halbjaehrlich: 'Halbjährliche Begehung', jaehrlich: 'Jährliche Begehung' };
+  var pl = qrPosListe(g);
+  for (var i = 0; i < pl.length; i++) {
+    var m = /^Pos\.\s*(\d+)\s*[–-]?\s*(.*)$/.exec(pl[i].titel);
+    out.push({ grp: 'Brandschutzbuch-Punkte', url: qrBasis() + '#qb=' + g.id + '~' + pl[i].key, gross: m ? 'Pos. ' + m[1] : 'Kontrolle', titel: m ? m[2] : pl[i].titel, unter: artB[pl[i].art] || '', geb: g.name, datei: 'QR_' + (m ? 'Pos' + m[1] : 'Kontrolle') + '_' + safeName(m ? m[2] : pl[i].titel) });
+  }
+  var al = DB.anlagen.filter(function (a) { return a.gid === g.id; }), neu = false;
+  sortAnlagen(al);
+  for (var j = 0; j < al.length; j++) {
+    if (qrNr(al[j])) neu = true;
+    out.push({ grp: 'Prüfstellen / Geräte', url: qrUrl(al[j]), gross: 'Nr. ' + al[j].qr, titel: anlName(al[j]), unter: al[j].standort || '', geb: g.name, datei: 'QR_Nr' + al[j].qr + '_' + safeName(anlName(al[j])) });
+  }
+  if (neu) save('anlagen');
+  return out;
+}
+function qrSeite() {
+  var g = curGeb(); if (!g) { toast('Bitte zuerst ein Gebäude anlegen'); return; }
+  QRS.liste = qrAlleItems(g); QRS.such = '';
+  var h = '<p class="small" style="line-height:1.45">Alle QR-Codes von <b>' + esc(g.name) + '</b>. Bei jedem Code: <b>Teilen/Sichern</b> (Bild in die Fotos oder an den Etikettendrucker), <b>Kopieren</b> (Bild einfügen, z. B. in Word oder die Drucker-App) oder <b>Drucken</b>.</p>' +
+    '<div class="two"><div><label>Suchen</label><input id="qrs_s" placeholder="z. B. 86 oder Feuerlöscher" oninput="QRS.such=this.value;qrSeiteListe()"></div>' +
+    '<div><label>Bildgröße (mm)</label><select id="qrs_gr" onchange="QRS.gr=this.value;qrSeiteListe()">' +
+    ['50x50', '50x30', '40x30', '40x60', '60x40', '70x50', '80x50'].map(function (x) { return '<option value="' + x + '"' + (x === QRS.gr ? ' selected' : '') + '>' + x.replace('x', ' × ') + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="btns" style="margin-top:10px"><button class="btn sm" onclick="qrSeiteAlleTeilen()">Alle sichtbaren sichern / teilen</button><button class="btn sm" onclick="qrSeiteBlatt()">Alle als Übersichtsblatt (PDF)</button></div>' +
+    '<div id="qrs_l" style="margin-top:12px"></div>';
+  modal('QR-Codes', h, [{ label: 'Schließen', fn: closeModal }]);
+  qrSeiteListe();
+}
+function qrSeiteSichtbar() {
+  var q = normTxt(QRS.such || ''), out = [];
+  for (var i = 0; i < QRS.liste.length; i++) { var it = QRS.liste[i]; if (!q || normTxt(it.gross + ' ' + it.titel + ' ' + it.unter).indexOf(q) >= 0) out.push(i); }
+  return out;
+}
+function qrSeiteListe() {
+  var e = $('qrs_l'); if (!e) return;
+  var vis = qrSeiteSichtbar(), h = '', grp = '';
+  if (!vis.length) { e.innerHTML = '<div class="small">Nichts gefunden.</div>'; return; }
+  for (var k = 0; k < vis.length; k++) {
+    var i = vis[k], it = QRS.liste[i];
+    if (it.grp !== grp) { grp = it.grp; h += '<div class="grp" style="margin-top:14px">' + esc(grp) + '</div>'; }
+    if (!it.bild || it.bildGr !== QRS.gr) { it.bild = qrBildCanvas(it, QRS.gr).toDataURL('image/png'); it.bildGr = QRS.gr; }
+    h += '<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd)">' +
+      '<img src="' + it.bild + '" style="width:42%;max-width:180px;border:1px solid var(--bd);border-radius:6px;background:#fff;flex-shrink:0">' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(it.gross) + '</div><div class="small" style="line-height:1.35">' + esc(it.titel) + (it.unter ? '<br>' + esc(it.unter) : '') + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">' +
+      '<button class="btn sm" onclick="qrSeiteTeilen(' + i + ')">Teilen / Sichern</button>' +
+      '<button class="btn sm" onclick="qrSeiteKopieren(' + i + ')">Kopieren</button>' +
+      '<button class="btn sm" onclick="qrSeiteDrucken(' + i + ')">Drucken</button></div></div></div>';
+  }
+  e.innerHTML = h;
+}
+function qrSeiteBild(i) { var it = QRS.liste[i]; if (!it.bild || it.bildGr !== QRS.gr) { it.bild = qrBildCanvas(it, QRS.gr).toDataURL('image/png'); it.bildGr = QRS.gr; } return { d: it.bild, n: it.datei + '.png' }; }
+function qrSeiteTeilen(i) { QR_BILDER = [qrSeiteBild(i)]; qrBilderTeilen(0); }
+function qrSeiteAlleTeilen() { var v = qrSeiteSichtbar(); QR_BILDER = v.map(qrSeiteBild); if (QR_BILDER.length) qrBilderTeilen(); }
+function qrSeiteKopieren(i) {
+  var b = qrSeiteBild(i);
+  try {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      var blob = new Promise(function (ok) { var f = qrDataFile(b); ok(new Blob([f], { type: 'image/png' })); });
+      navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]).then(function () { toast('Bild kopiert - jetzt z. B. in der Drucker-App einfügen'); }, function () { toast('Kopieren nicht möglich - bitte „Teilen / Sichern“ verwenden'); });
+      return;
+    }
+  } catch (e) {}
+  toast('Kopieren nicht möglich - bitte „Teilen / Sichern“ verwenden');
+}
+function qrSeiteDrucken(i) {
+  var it = QRS.liste[i], m = /^(\d+)x(\d+)$/.exec(QRS.gr), W = +m[1], H = +m[2];
+  var doc = newDoc({ orientation: W > H ? 'l' : 'p', unit: 'mm', format: [W, H] }); if (!doc) return;
+  try { doc.addImage(qrSeiteBild(i).d, 'PNG', 0, 0, W, H); } catch (e) {}
+  pdfReady(doc, it.datei + '.pdf');
+}
+function qrSeiteBlatt() {
+  var g = curGeb(), vis = qrSeiteSichtbar(), doc = newDoc(); if (!doc || !vis.length) return;
+  var ML = 12, cols = 4, rows = 6, cw = (210 - 2 * ML) / cols, top = 26, ch = (297 - top - 12) / rows, iw = cw - 4;
+  for (var k = 0; k < vis.length; k++) {
+    var pos = k % (cols * rows); if (k && !pos) doc.addPage();
+    if (!pos) { doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(0, 0, 0); doc.text('QR-Codes - ' + g.name, ML, 15); }
+    var b = qrSeiteBild(vis[k]), it = QRS.liste[vis[k]], mm = /^(\d+)x(\d+)$/.exec(QRS.gr), ih = Math.min(ch - 4, iw * (+mm[2]) / (+mm[1]));
+    try { doc.addImage(b.d, 'PNG', ML + (pos % cols) * cw + 2, top + Math.floor(pos / cols) * ch, iw, ih); } catch (e) {}
+  }
+  pdfReady(doc, 'QR-Codes_' + safeName(g.name) + '.pdf');
+}
 /* Übersichtsblatt: 4 × 6 Codes je A4-Seite mit Überschrift */
 function qrPosListePdf(doc, g, w, artK) {
   var ML = 12, cols = 4, rows = 6, cw = (210 - 2 * ML) / cols, top = 30, ch = (297 - top - 14) / rows, qs = 27, seite = 0;
@@ -4740,7 +4945,7 @@ function qrEtikettText(doc, url, x, y, W, H, gross, z1, z2, z3, gr) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(gross ? 6.5 : 5); doc.text('Brandschutzbuch - QR scannen', tx, y + H - pad - 0.5);
 }
 function qrPosFinde(txt) {
-  var m = /[#&?]qb=([A-Za-z0-9_\-]+)~([A-Za-z0-9]+)/.exec(String(txt || ''));
+  var m = /[#&?]qb=([A-Za-z0-9_\-]+)~([A-Za-z0-9~]+)/.exec(String(txt || ''));
   if (!m) return null;
   var g = findById(DB.gebaeude, m[1]); if (!g) return null;
   var l = qrPosListe(g);
@@ -4770,17 +4975,18 @@ function ladeJsQr(cb) {
     var sc = document.createElement('script'); sc.src = urls[i++]; sc.onload = function () { if (window.jsQR) cb(true); else next(); }; sc.onerror = next; document.head.appendChild(sc);
   })();
 }
-function qrScan() {
+function qrScan(ziel, titel) {
   qrScanStop();
   var h = '<div style="position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin-top:8px">' +
     '<video id="qr_vid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
     '<div style="position:absolute;left:15%;top:20%;width:70%;height:52%;border:3px solid rgba(255,255,255,.85);border-radius:14px"></div></div>' +
     '<div id="qr_st" class="small" style="margin-top:8px;line-height:1.4">Kamera wird gestartet ... QR-Code in den Rahmen halten.</div>' +
     '<label>Oder Etiketten-Nummer eingeben</label><div style="display:flex;gap:8px"><input id="qr_nr" type="text" inputmode="numeric" placeholder="z. B. 17" style="flex:1"><button class="btn pri" onclick="qrNrOk()">Öffnen</button></div>';
-  modal('QR scannen', h, [{ label: 'Schließen', fn: closeModal }]);
+  if (ziel) h = '<div class="hint" style="margin-top:8px">' + esc(titel || 'Vorhandenen QR-Code des Geräts scannen') + '</div>' + h.replace(/<label>Oder Etiketten-Nummer eingeben[\s\S]*$/, '');
+  modal(ziel ? 'Vorhandenen QR-Code einlesen' : 'QR scannen', h, [{ label: 'Schließen', fn: closeModal }]);
   var st = function (t) { var e = $('qr_st'); if (e) e.innerHTML = t; };
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st('Kamera ist hier nicht verfügbar - bitte die Nummer vom Etikett eingeben.'); return; }
-  SCAN = { aktiv: true };
+  SCAN = { aktiv: true, ziel: typeof ziel === 'function' ? ziel : null };
   var meinScan = SCAN;
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (stream) {
     if (SCAN !== meinScan) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
@@ -4807,6 +5013,8 @@ function qrLoop(meinScan, v, dec) {
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       dec(cv, function (txt) {
         if (SCAN !== meinScan) return;
+        if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return; }
+        if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return; } }
         if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
         SCAN.t = setTimeout(tick, 250);
       });
