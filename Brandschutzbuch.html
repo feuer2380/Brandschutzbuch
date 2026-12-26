@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.62';
-var APP_STAND = '26.12.2026 14:00';
+var APP_VERSION = '2.63';
+var APP_STAND = '26.12.2026 14:15';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -151,9 +151,21 @@ function offlineBalken() {
   if (!b) { b = document.createElement('div'); b.id = 'offl_bar'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 2px);z-index:9999;background:#b45309;color:#fff;font:600 11px/1 system-ui,sans-serif;padding:4px 10px;border-radius:10px;pointer-events:none;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35)'; b.textContent = 'Offline – alles wird am Gerät gespeichert'; document.body.appendChild(b); }
   b.style.display = off ? 'block' : 'none';
 }
+function offlineWeg() {
+  try { navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }); } catch (e) {}
+  try { if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { if (/^bsb-offline/.test(k)) caches.delete(k); }); }); } catch (e2) {}
+}
+function offlineSchalter() {
+  var aus = !OFFL.aus;
+  try { if (aus) localStorage.setItem('bsb_offline_aus', '1'); else localStorage.removeItem('bsb_offline_aus'); localStorage.removeItem('bsb_cam_fail'); } catch (e) {}
+  if (aus) offlineWeg();
+  info(aus ? 'Offline-Modus ausgeschaltet' : 'Offline-Modus eingeschaltet', '<p style="line-height:1.5">Bitte die App jetzt <b>ganz schließen</b> (vom unteren Rand nach oben wischen und die App wegschieben) und neu öffnen.' + (aus ? ' Danach die Live-Kamera beim QR-Scannen testen.' : '') + '</p>');
+  OFFL.aus = aus;
+}
 function offlineFrage() { try { var c = navigator.serviceWorker && navigator.serviceWorker.controller; if (c) c.postMessage('bsb-offline-status'); } catch (e) {} }
 function offlineText() {
   if (!/^https?:$/.test(location.protocol)) return 'Offline: die App läuft als Datei direkt vom Gerät.';
+  if (OFFL.aus) return '<span style="color:var(--red2);font-weight:700">Offline-Modus ausgeschaltet</span> - die App braucht Internet zum Starten.';
   if (OFFL.fehlt || !('serviceWorker' in navigator)) return '<span style="color:var(--red2)">Offline-Modus nicht aktiv</span> - die Datei sw.js fehlt am Server bzw. der Browser unterstützt es nicht.';
   var st = OFFL.st;
   if (!st) return 'Offline-Modus wird eingerichtet ... (App einmal mit Internet neu öffnen)';
@@ -3871,7 +3883,7 @@ function openSettings() {
   if (pfJanibaLizenz()) h += '<div class="grp">Kundenansicht</div><p class="small" style="line-height:1.5">' + (pfKundensicht() ? '<b>Kundenansicht ist an</b> - Prüffristen sind auf diesem Gerät gesperrt wie beim Kunden.' : 'Auf diesem Gerät (Janiba-Lizenz) ist nichts gesperrt. Zum Ausprobieren, was der Kunde sieht:') + '</p><button class="btn full" onclick="pfKundensichtUm()">' + (pfKundensicht() ? 'Kundenansicht beenden' : 'Als Kunde ansehen (Prüffristen sperren)') + '</button>';
   if (pfFachfirma()) h += '<div class="grp">Fachfirma-Code</div><p class="small" style="line-height:1.5">Code für heute: <b style="font-size:20px;letter-spacing:2px;color:var(--tx)">' + pfTagesCode(todayStr()).replace(/(\d{3})/, '$1 ') + '</b><br>Damit schalten Sie beim Kunden die Prüffristen frei (gilt bis Mitternacht, nicht an Kunden weitergeben).</p>';
   h += '<div class="grp">Mein Name</div><p class="small" style="line-height:1.45;margin-top:0">Wird bei Begehungen und QR-Kontrollen als „durchgeführt von“ eingetragen (gilt nur für dieses Gerät).</p><input id="s_wer" value="' + esc(DB.settings.letzterPruefer || '') + '" placeholder="z. B. Wolfgang Janiba" onchange="werMerken(this.value);toast(\'Name gespeichert\')">';
-  h += '<div class="grp">Offline-Modus</div><p class="small" id="offl_st" style="line-height:1.5">' + offlineText() + '</p>';
+  h += '<div class="grp">Offline-Modus</div><p class="small" id="offl_st" style="line-height:1.5">' + offlineText() + '</p><button class="btn full" onclick="offlineSchalter()">' + (OFFL.aus ? 'Offline-Modus wieder einschalten' : 'Offline-Modus ausschalten (falls die Live-Kamera nicht geht)') + '</button>';
   h += '<div class="grp">Info</div><p class="small" style="line-height:1.5">Brandschutzbuch ' + esc(verText()) + ' <span class="lnk" onclick="checkUpdate(true)">auf Update prüfen</span><br>' + esc(FIRMA_KONTAKT) + '</p>';
   modal('Einstellungen', h, [{ label: 'Schließen', fn: function () { closeModal(); render(); } }]);
 }
@@ -5441,7 +5453,9 @@ function init() {
     }); } catch (e) {}
   });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  var offlAus = false; try { offlAus = localStorage.getItem('bsb_offline_aus') === '1'; } catch (e8) {}
+  if (offlAus && 'serviceWorker' in navigator) { OFFL.aus = true; offlineWeg(); }
+  if (!offlAus && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try { navigator.serviceWorker.register('sw.js')['catch'](function () { OFFL.fehlt = true; }); } catch (e) {}
     try { navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.bsbOffline) { OFFL.st = ev.data; var el = $('offl_st'); if (el) el.innerHTML = offlineText(); } }); } catch (e3) {}
   } else OFFL.fehlt = true;
