@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.63';
-var APP_STAND = '26.12.2026 14:15';
+var APP_VERSION = '2.64';
+var APP_STAND = '26.12.2026 14:30';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5196,7 +5196,7 @@ function qrScan(ziel, titel) {
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { keineKamera(null); return; }
   /* hat die Live-Kamera zuletzt nicht funktioniert (iPhone-Home-Bildschirm-App), gleich die Foto-Variante anbieten */
-  var gemerkt = false; try { gemerkt = localStorage.getItem('bsb_cam_fail') === '1'; } catch (e4) {}
+  var gemerkt = false; try { localStorage.removeItem('bsb_cam_fail'); } catch (e4) {} /* immer zuerst die eingebaute Live-Kamera versuchen */
   if (gemerkt) {
     keineKamera('gemerkt');
     st('Tippen Sie auf <b>„📷 Foto vom QR-Code aufnehmen“</b>, fotografieren Sie den Aufkleber - die App öffnet sofort die richtige Stelle.<br><span class="lnk" onclick="try{localStorage.removeItem(\'bsb_cam_fail\')}catch(e){} qrScan(' + (ziel ? 'SCAN && SCAN.ziel' : '') + ')">Live-Kamera nochmal versuchen</span>');
