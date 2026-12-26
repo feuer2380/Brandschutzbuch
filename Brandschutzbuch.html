@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.56';
-var APP_STAND = '26.12.2026 10:00';
+var APP_VERSION = '2.58';
+var APP_STAND = '26.12.2026 10:30';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -4891,7 +4891,7 @@ function qrPosPdf() {
 }
 /* ---------- QR als Bild für Etikettendrucker (z. B. Katasymbol T80M): QR oben, Text darunter, reines Schwarz/Weiß ---------- */
 function qrBildCanvas(it, gr) {
-  var m = /^(\d+)x(\d+)$/.exec(gr || '50x50'), Wmm = m ? +m[1] : 50, Hmm = m ? +m[2] : 50, D = 8; /* 8 Punkte je mm = 203 dpi wie der Etikettendrucker - keine Skalierung, scharfe Schrift */
+  var m = /^(\d+)x(\d+)$/.exec(gr || '50x50'), Wmm = m ? +m[1] : 50, Hmm = m ? +m[2] : 50, D = 12; /* 12 Punkte je mm = 300 dpi - so rechnet die Drucker-App intern, dadurch kaum Umrechnungs-Punkte */
   var W = Wmm * D, H = Hmm * D, pad = Math.round(1.5 * D), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   var c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#000';
   /* Platz für Text: 3 bis 4 Zeilen */
@@ -4917,7 +4917,7 @@ function qrBildCanvas(it, gr) {
   }
   if (Wmm / Hmm >= 1.4) {
     /* breites Etikett: QR links (so groß wie möglich), Text rechts */
-    var G2 = QRM.make(it.url), n2 = G2.length, mod2 = Math.max(1, Math.floor((H - 2 * pad) / (n2 + 2))), qs2 = mod2 * n2, qy2 = Math.round((H - qs2) / 2), qx2 = pad;
+    var G2 = QRM.make(qrKurzVon(it.url)), n2 = G2.length, mod2 = Math.max(1, Math.floor((H - 2 * pad) / (n2 + 2))), qs2 = mod2 * n2, qy2 = Math.round((H - qs2) / 2), qx2 = pad;
     for (var r2 = 0; r2 < n2; r2++) for (var c2 = 0; c2 < n2; c2++) if (G2[r2][c2]) c.fillRect(qx2 + c2 * mod2, qy2 + r2 * mod2, mod2, mod2);
     var tx = qx2 + qs2 + pad, tw2 = W - tx - pad * 0.7, fG = Math.round(H / 6.2), fT = Math.round(Math.max(fG * 0.7, D * 2.6)), fK = Math.round(Math.max(fG * 0.55, D * 2.2));
     fT = passend(it.titel, fT, true, tw2); fK = Math.min(fK, passend((it.unter || '') + ' ' + (it.geb || ''), fK, false, tw2));
@@ -4931,7 +4931,7 @@ function qrBildCanvas(it, gr) {
   }
   var tw = W - 2 * pad; fsT = passend(it.titel, fsT, true, tw);
   var zT = umbruch(it.titel, fsT, true, tw, 2), zU = it.unter ? umbruch(it.unter, fsK, true, tw, 1) : [], zG = it.geb ? umbruch(it.geb, fsK, true, tw, 1) : [];
-  var G = QRM.make(it.url), n = G.length, textH, qMax, mod;
+  var G = QRM.make(qrKurzVon(it.url)), n = G.length, textH, qMax, mod;
   function mass() { textH = fsG * 1.1 + zT.length * fsT * 1.12 + (zU.length + zG.length) * fsK * 1.15 + pad * 0.4; qMax = Math.min(W - 2 * pad, H - 2 * pad - textH); mod = Math.max(1, Math.floor(qMax / (n + 2))); }
   mass();
   /* kleines Etikett: lieber Zusatzzeilen weglassen, als den QR-Code unlesbar klein zu machen (mind. 3 Punkte je Modul) */
@@ -5028,13 +5028,25 @@ function qrSeiteListe() {
       '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">' +
       '<button class="btn sm" onclick="qrSeiteTeilen(' + i + ')">Teilen / Sichern</button>' +
       '<button class="btn sm" onclick="qrSeiteKopieren(' + i + ')">Kopieren</button>' +
-      '<button class="btn sm" onclick="qrSeiteDrucken(' + i + ')">Drucken</button></div></div></div>';
+      '<button class="btn sm" onclick="qrSeiteDrucken(' + i + ')">Drucken</button>' +
+      '<button class="btn sm" onclick="qrSeiteText(' + i + ')">QR-Text (gestochen scharf)</button></div></div></div>';
   }
   e.innerHTML = h;
 }
 function qrSeiteBild(i) { var it = QRS.liste[i]; if (!it.bild || it.bildGr !== QRS.gr) { it.bild = qrBildCanvas(it, QRS.gr).toDataURL('image/png'); it.bildGr = QRS.gr; } return { d: it.bild, n: it.datei + '.png' }; }
 function qrSeiteTeilen(i) { QR_BILDER = [qrSeiteBild(i)]; qrBilderTeilen(0); }
 function qrSeiteAlleTeilen() { var v = qrSeiteSichtbar(); QR_BILDER = v.map(qrSeiteBild); if (QR_BILDER.length) qrBilderTeilen(); }
+/* schärfste Variante: QR-Code direkt in der Etiketten-App erzeugen lassen - nur den Inhalt kopieren */
+function qrSeiteText(i) {
+  var it = QRS.liste[i], txt = qrKurzVon(it.url), zeilen = [it.gross, it.titel].join(' ').replace(/\s+/g, ' ');
+  function fertig(ok) {
+    info('QR-Text ' + (ok ? 'kopiert' : ''), '<p style="line-height:1.5">' + (ok ? 'Der Inhalt des QR-Codes ist kopiert.' : 'Bitte den Inhalt unten markieren und kopieren.') + '</p>' +
+      '<div class="small" style="word-break:break-all;background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px;user-select:all;-webkit-user-select:all">' + esc(txt) + '</div>' +
+      '<p style="line-height:1.5;margin-top:12px"><b>In der Etiketten-App (z. B. Katasymbol):</b><br>1. <b>Barcode</b> → <b>QR-Code</b> wählen und den Text <b>einfügen</b><br>2. <b>Text</b> hinzufügen: <b>' + esc(zeilen) + '</b><br>3. Drucken - QR-Code und Schrift kommen gestochen scharf, weil der Drucker sie selbst zeichnet.</p>');
+  }
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { fertig(true); }, function () { fertig(false); }); return; } } catch (e) {}
+  fertig(false);
+}
 function qrSeiteKopieren(i) {
   var b = qrSeiteBild(i);
   try {
@@ -5096,6 +5108,15 @@ function qrEtikettText(doc, url, x, y, W, H, gross, z1, z2, z3, gr) {
   if (z3) { doc.setFont('helvetica', 'normal'); doc.setFontSize(gross ? 8.5 : 6.5); doc.text(doc.splitTextToSize(z3, tw)[0], tx, ty); }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(gross ? 14 : 10); doc.text(gr, tx, y + H - pad - (gross ? 5 : 3.4));
   doc.setFont('helvetica', 'normal'); doc.setFontSize(gross ? 6.5 : 5); doc.text('Brandschutzbuch - QR scannen', tx, y + H - pad - 0.5);
+}
+/* Kurzcode für Etikettendrucker: "BSB:xxxxxxx" statt langem Link - QR-Code mit groben Punkten, auch auf kleinen Thermo-Etiketten sicher lesbar */
+function qrKurzVon(url) { var m = /#(q[rb]=.+)$/.exec(String(url || '')); return m ? 'BSB:' + fnv(m[1]).toString(36).toUpperCase() : url; }
+function qrKurzFinde(txt) {
+  var m = /^\s*BSB:([0-9A-Z]+)\s*$/i.exec(String(txt || '')); if (!m) return null;
+  var k = m[1].toUpperCase(), i, j;
+  for (i = 0; i < DB.anlagen.length; i++) if (fnv('qr=' + DB.anlagen[i].id).toString(36).toUpperCase() === k) return { a: DB.anlagen[i] };
+  for (i = 0; i < DB.gebaeude.length; i++) { var g = DB.gebaeude[i], l = qrPosListe(g); for (j = 0; j < l.length; j++) if (fnv('qb=' + g.id + '~' + l[j].key).toString(36).toUpperCase() === k) return { g: g, p: l[j] }; }
+  return { fehlt: true };
 }
 function qrPosFinde(txt) {
   var m = /[#&?]qb=([A-Za-z0-9_\-]+)~([A-Za-z0-9~]+)/.exec(String(txt || ''));
@@ -5167,6 +5188,7 @@ function qrLoop(meinScan, v, dec) {
       dec(cv, function (txt) {
         if (SCAN !== meinScan) return;
         if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return; }
+        if (txt) { var kz = qrKurzFinde(txt); if (kz) { if (kz.fehlt) { var e3 = $('qr_st'); if (e3) e3.innerHTML = '<span style="color:var(--red2)">Dieser Brandschutzbuch-Code gehört zu keinem Gebäude auf diesem Gerät.</span>'; SCAN.t = setTimeout(tick, 600); return; } qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e6) {} if (kz.a) qrOeffnen(kz.a); else qrPosOeffnen(kz); return; } }
         if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return; } }
         if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return; } if (!/[#&?]q[rb]=/.test(txt) && curGeb()) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e7) {} unbekZuordnen(String(txt).replace(/^\s+|\s+$/g, '')); return; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
         SCAN.t = setTimeout(tick, 250);
