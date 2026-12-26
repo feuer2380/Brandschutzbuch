@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.61';
-var APP_STAND = '26.12.2026 12:45';
+var APP_VERSION = '2.62';
+var APP_STAND = '26.12.2026 14:00';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5177,18 +5177,26 @@ function qrScan(ziel, titel) {
     var nm = er && er.name ? er.name : '', abgelehnt = /NotAllowed|Security|Permission/i.test(nm);
     st('<b>Live-Kamera nicht verfügbar' + (nm ? ' (' + esc(nm) + ')' : '') + '.</b> Einfach <b>„📷 Foto vom QR-Code aufnehmen“</b> tippen - das geht immer.' +
       (abgelehnt ? '<br><span style="opacity:.8">Für die Live-Kamera: am iPhone <b>Einstellungen → Apps → Safari → Kamera → „Erlauben“</b> (bzw. in Safari „aA“ → Website-Einstellungen → Kamera). Danach die App ganz schließen und neu öffnen.</span>' : ''));
+    if (er !== 'gemerkt') { try { localStorage.setItem('bsb_cam_fail', '1'); } catch (e5) {} }
     var b = $('qr_fb'); if (b) { b.className = 'btn pri full'; b.style.fontSize = '17px'; b.style.padding = '14px'; }
     var vv = $('qr_vid'); if (vv && vv.parentNode) vv.parentNode.style.display = 'none';
     if (SCAN && SCAN.stream) { try { SCAN.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} SCAN.stream = null; }
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { keineKamera(null); return; }
+  /* hat die Live-Kamera zuletzt nicht funktioniert (iPhone-Home-Bildschirm-App), gleich die Foto-Variante anbieten */
+  var gemerkt = false; try { gemerkt = localStorage.getItem('bsb_cam_fail') === '1'; } catch (e4) {}
+  if (gemerkt) {
+    keineKamera('gemerkt');
+    st('Tippen Sie auf <b>„📷 Foto vom QR-Code aufnehmen“</b>, fotografieren Sie den Aufkleber - die App öffnet sofort die richtige Stelle.<br><span class="lnk" onclick="try{localStorage.removeItem(\'bsb_cam_fail\')}catch(e){} qrScan(' + (ziel ? 'SCAN && SCAN.ziel' : '') + ')">Live-Kamera nochmal versuchen</span>');
+    return;
+  }
   function holeKamera(c) { return navigator.mediaDevices.getUserMedia(c); }
   holeKamera({ video: { facingMode: { ideal: 'environment' } }, audio: false })['catch'](function (er) {
     if (er && /NotAllowed|Security/i.test(er.name || '')) throw er;
     return holeKamera({ video: true, audio: false });
   }).then(function (stream) {
     if (SCAN !== meinScan) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-    SCAN.stream = stream; var v = $('qr_vid'); if (!v) { qrScanStop(); return; }
+    SCAN.stream = stream; try { localStorage.removeItem('bsb_cam_fail'); } catch (e3) {} var v = $('qr_vid'); if (!v) { qrScanStop(); return; }
     v.srcObject = stream; try { v.play(); } catch (e) {}
     var det = null;
     try { if (window.BarcodeDetector) det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e2) { det = null; }
