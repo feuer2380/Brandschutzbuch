@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.52';
-var APP_STAND = '26.12.2026 09:00';
+var APP_VERSION = '2.54';
+var APP_STAND = '26.12.2026 09:30';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfFachfirma() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -1693,7 +1693,7 @@ function savePruefung(aid, pid) {
   var a = findById(DB.anlagen, aid), p = pid ? findById(DB.pruefungen, pid) : null, neu = !p;
   var d = val('p_d'); if (!d) { toast('Bitte Datum angeben'); return; }
   if (neu) p = { id: uid(), gid: STATE.gid, aid: aid };
-  p.datum = d; p.art = val('p_a'); p.firma = val('p_f'); p.pruefer = val('p_p'); p.ergebnis = val('p_e'); p.bemerkung = val('p_b');
+  var altD = p.datum; p.datum = d; p.art = val('p_a'); p.firma = val('p_f'); p.pruefer = val('p_p'); p.ergebnis = val('p_e'); p.bemerkung = val('p_b');
   if (neu) {
     DB.pruefungen.push(p);
     if ($('p_upd') && $('p_upd').checked && (!a.letztePruefung || d >= a.letztePruefung)) {
@@ -1701,12 +1701,25 @@ function savePruefung(aid, pid) {
       if (a.intervall) a.naechstePruefung = addMonths(d, a.intervall);
       save('anlagen');
     }
-  }
+  } else if (altD !== d) pfNeuRechnen(aid, true);
   save('pruefungen'); render();
   if (neu && p.ergebnis === 'mangel') { editMangel(null, { aid: aid, titel: anlName(a), beschreibung: p.bemerkung, standort: a.standort }); toast('Prüfung gespeichert - bitte Mangel erfassen'); return; }
   showAnlage(aid); toast('Prüfung gespeichert');
 }
-function delPruefung(aid, pid) { if (pfSperre(null)) return; ask('Diesen Prüfeintrag löschen?', function () { removeById(DB.pruefungen, pid); save('pruefungen'); showAnlage(aid); render(); }, 'Löschen'); }
+function delPruefung(aid, pid) { if (pfSperre(null)) return; ask('Diesen Prüfeintrag löschen? Letzte und nächste Prüfung werden aus den verbleibenden Prüfungen neu berechnet.', function () { removeById(DB.pruefungen, pid); save('pruefungen'); pfNeuRechnen(aid, true); showAnlage(aid); render(); }, 'Löschen'); }
+/* Sichtkontrollen (QR) zählen nicht als Prüfung */
+function pfIstSicht(p) { return !!(p.sicht || p.bemerkung === 'Kontrolle per QR-Code'); }
+/* letzte/nächste Prüfung aus der neuesten echten Prüfung ableiten */
+function pfNeuRechnen(aid, melden) {
+  var a = findById(DB.anlagen, aid); if (!a) return;
+  var best = null;
+  for (var i = 0; i < DB.pruefungen.length; i++) { var p = DB.pruefungen[i]; if (p.aid === aid && p.datum && !pfIstSicht(p) && (!best || p.datum > best.datum)) best = p; }
+  if (!best) return;
+  var alt = a.naechstePruefung;
+  a.letztePruefung = best.datum; if (a.intervall) a.naechstePruefung = addMonths(best.datum, a.intervall);
+  save('anlagen');
+  if (melden && alt !== a.naechstePruefung) toast('Letzte Prüfung: ' + fmtD(a.letztePruefung) + ' - nächste: ' + fmtD(a.naechstePruefung));
+}
 
 /* ---------- Begehungen ---------- */
 /* ---------- Übungen und Schulungen (Räumungsübung, Löschübung, Unterweisung) ---------- */
@@ -5282,6 +5295,20 @@ function init() {
     if (leerB) save('berichte');
     var g = null; try { g = localStorage.getItem('bsb_gid'); } catch (e) {}
     STATE.gid = (g && findById(DB.gebaeude, g)) ? g : (DB.gebaeude.length ? DB.gebaeude[0].id : null);
+    (function () { var n = 0; for (var i = 0; i < DB.pruefungen.length; i++) { var p = DB.pruefungen[i]; if (!p.sicht && p.bemerkung === 'Kontrolle per QR-Code') { p.sicht = true; n++; } } if (n) save('pruefungen'); })();
+    /* einmalige Korrektur (26.12.2026): Feuerlöscher Freizeitzentrum - letzte Prüfung 09.03.2026, Test-Eintrag vom 26.12.2026 entfernen */
+    if (!DB.settings.fixFz0903) {
+      var fzN = 0, fzDa = false;
+      for (var fg = 0; fg < DB.gebaeude.length; fg++) if (/freizeitzentrum/i.test(DB.gebaeude[fg].name || '')) {
+        fzDa = true;
+        for (var fa = 0; fa < DB.anlagen.length; fa++) { var an = DB.anlagen[fa]; if (an.gid !== DB.gebaeude[fg].id || !/feuerl/i.test(an.kategorie || '')) continue;
+          var hat = false;
+          for (var fp = DB.pruefungen.length - 1; fp >= 0; fp--) { var pp = DB.pruefungen[fp]; if (pp.aid !== an.id) continue;
+            if (pp.datum === '2026-03-19') { pp.datum = '2026-03-09'; hat = true; fzN++; }
+            else if (pp.datum === '2026-12-26' && !pfIstSicht(pp)) { DB.pruefungen.splice(fp, 1); hat = true; fzN++; } }
+          if (hat) pfNeuRechnen(an.id, false); } }
+      if (fzDa) { DB.settings.fixFz0903 = 1; save('settings'); } if (fzN) { save('pruefungen'); setTimeout(function () { toast('Feuerlöscher Freizeitzentrum korrigiert: letzte Prüfung 09.03.2026'); }, 1500); }
+    }
     if (DB.settings.appVersion !== APP_VERSION + '|' + APP_STAND) {
       var warAlt = DB.settings.appVersion;
       DB.settings.appVersion = APP_VERSION + '|' + APP_STAND; save('settings');
