@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.64';
-var APP_STAND = '26.12.2026 14:30';
+var APP_VERSION = '2.65';
+var APP_STAND = '26.12.2026 14:45';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5161,7 +5161,17 @@ var SCAN = null;
 function qrScanStop() {
   if (!SCAN) return; var s = SCAN; SCAN = null;
   try { clearTimeout(s.t); } catch (e) {}
+  try { if (s.h5) { s.h5.clear()['catch'](function () {}); s.h5 = null; } } catch (e3) {}
   try { if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) {}
+}
+/* derselbe bewährte QR-Leser wie in der Brandschutzverwaltung (html5-qrcode) */
+function ladeH5(cb) {
+  if (window.Html5QrcodeScanner) { cb(true); return; }
+  var urls = ['https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js', 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js', 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'], i = 0;
+  (function next() {
+    if (window.Html5QrcodeScanner) { cb(true); return; } if (i >= urls.length) { cb(false); return; }
+    var sc = document.createElement('script'); sc.src = urls[i++]; sc.onload = function () { if (window.Html5QrcodeScanner) cb(true); else next(); }; sc.onerror = next; document.head.appendChild(sc);
+  })();
 }
 function ladeJsQr(cb) {
   if (window.jsQR) { cb(true); return; }
@@ -5173,7 +5183,8 @@ function ladeJsQr(cb) {
 }
 function qrScan(ziel, titel) {
   qrScanStop();
-  var h = '<div style="position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin-top:8px">' +
+  var h = '<div id="qr_reader" style="display:none;margin-top:8px;background:#fff;border-radius:12px;overflow:hidden"></div>' +
+    '<div id="qr_box" style="position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin-top:8px">' +
     '<video id="qr_vid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
     '<div style="position:absolute;left:15%;top:20%;width:70%;height:52%;border:3px solid rgba(255,255,255,.85);border-radius:14px"></div></div>' +
     '<div id="qr_st" class="small" style="margin-top:8px;line-height:1.4">Kamera wird gestartet ... QR-Code in den Rahmen halten.</div>' +
@@ -5195,6 +5206,27 @@ function qrScan(ziel, titel) {
     if (SCAN && SCAN.stream) { try { SCAN.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} SCAN.stream = null; }
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { keineKamera(null); return; }
+  var box = $('qr_box'); if (box) box.style.display = 'none'; st('Kamera wird vorbereitet ...');
+  ladeH5(function (ok) {
+    if (SCAN !== meinScan) return;
+    if (ok && $('qr_reader')) {
+      $('qr_reader').style.display = 'block';
+      st('Auf <b>„Request Camera Permissions“</b> bzw. <b>„Start Scanning“</b> tippen und den QR-Code in den Rahmen halten.');
+      var letzter = '', letzterT = 0;
+      try {
+        meinScan.h5 = new window.Html5QrcodeScanner('qr_reader', { fps: 10, qrbox: { width: 250, height: 250 }, rememberLastUsedCamera: false, videoConstraints: { facingMode: { ideal: 'environment' } }, supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] }, false);
+        meinScan.h5.render(function (txt) {
+          if (SCAN !== meinScan || !txt) return;
+          var jetzt = Date.now(); if (txt === letzter && jetzt - letzterT < 2500) return; letzter = txt; letzterT = jetzt;
+          qrText(meinScan, txt);
+        }, function () {});
+        return;
+      } catch (e9) { meinScan.h5 = null; $('qr_reader').style.display = 'none'; }
+    }
+    if (box) box.style.display = ''; altScan();
+  });
+  return;
+  function altScan() {
   /* hat die Live-Kamera zuletzt nicht funktioniert (iPhone-Home-Bildschirm-App), gleich die Foto-Variante anbieten */
   var gemerkt = false; try { localStorage.removeItem('bsb_cam_fail'); } catch (e4) {} /* immer zuerst die eingebaute Live-Kamera versuchen */
   if (gemerkt) {
@@ -5219,6 +5251,7 @@ function qrScan(ziel, titel) {
       los(function (cv, done) { var c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height), r = window.jsQR(d.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' }); done(r ? r.data : ''); });
     });
   }, function (er) { if (SCAN === meinScan) keineKamera(er); });
+  }
 }
 /* gelesenen QR-Text auswerten - true = erledigt (Scanner zu), false = weiter scannen */
 function qrText(meinScan, txt) {
