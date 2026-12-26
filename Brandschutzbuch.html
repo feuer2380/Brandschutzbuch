@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.58';
-var APP_STAND = '26.12.2026 10:30';
+var APP_VERSION = '2.60';
+var APP_STAND = '26.12.2026 11:00';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -2288,15 +2288,21 @@ function saveBegehung(zwischen) {
   b.punkte = pts;
   /* per QR-Code geöffneter Punkt: Kontrolle im Bericht des Tages protokollieren */
   if (BEG.qrSek) {
-    var qOk = 0, qMa = 0, qNa = 0, qOf = 0, qBem = [];
+    var qOk = 0, qMa = 0, qNa = 0, qOf = 0, qZ = [];
     for (var qi = 0; qi < pts.length; qi++) if (pts[qi].sec === BEG.qrSek) {
-      if (!pts[qi].status) qOf++; else if (pts[qi].status === 'mangel') { qMa++; if (pts[qi].bemerkung) qBem.push(pts[qi].bemerkung); } else if (pts[qi].status === 'na') qNa++; else qOk++;
+      var qs = pts[qi].status, qf = String(pts[qi].text || '').replace(/^\s*\d+\.\s*/, '');
+      if (!qs) { qOf++; continue; }
+      if (qs === 'mangel') { qMa++; qZ.push('• ' + qf + ' - NEIN' + (pts[qi].bemerkung ? ': ' + pts[qi].bemerkung : '')); }
+      else if (qs === 'na') { qNa++; qZ.push('• ' + qf + ' - entfällt'); }
+      else { qOk++; qZ.push('• ' + qf + ' - Ja'); }
     }
     if (qOk + qMa + qNa || (BEG.qrFo && BEG.qrFo.length)) {
-      var qTxt = 'Per QR-Code kontrolliert - ' + (qMa ? qMa + (qMa === 1 ? ' Mangel' : ' Mängel') + ' festgestellt' + (qBem.length ? ': ' + qBem.join('; ') : '') : 'in Ordnung') +
-        ' (' + qOk + ' Ja' + (qNa ? ', ' + qNa + ' entfällt' : '') + (qMa ? ', ' + qMa + ' Nein' : '') + (qOf ? ', ' + qOf + ' offen' : '') + ')';
+      var qTxt = 'Ergebnis: ' + (qMa ? qMa + (qMa === 1 ? ' Mangel' : ' Mängel') + ' festgestellt' : 'in Ordnung - keine Mängel festgestellt') + '.' +
+        (qZ.length ? '\nKontrollierte Punkte:\n' + qZ.join('\n') : '') + (qOf ? '\n(' + qOf + (qOf === 1 ? ' Frage' : ' Fragen') + ' noch offen)' : '') +
+        (BEG.qrFo && BEG.qrFo.length ? '\nFotonachweis siehe Bild.' : '');
       DB.settings.letzterPruefer = pr;
-      qrProtokoll(STATE.gid, 'p~' + BEG.qrSek, 'Kontrolle: ' + BEG.qrSek.replace(/^Monatlich - /, ''), qTxt, BEG.qrFo || [], '', '');
+      qrProtokoll(STATE.gid, 'p~' + BEG.qrSek, 'Kontrolle ' + BEG.qrSek.replace(/^Monatlich - /, ''), qTxt, BEG.qrFo || [], '', '',
+        qMa ? 'Mangel in die Mängelliste übernommen - Behebung veranlassen.' : 'Keine Maßnahme erforderlich.');
     }
   }
   var zus = val('b_zus').split(/\n/);
@@ -3657,12 +3663,15 @@ function rptEintrag(gid, datum, id) {
   return r;
 }
 /* Kontrolle per QR-Code als Tätigkeit protokollieren (je Punkt und Tag ein Eintrag, wird bei erneutem Scan ergänzt) */
-function qrProtokoll(gid, key, titel, text, fotos, aid, standort) {
+function qrProtokoll(gid, key, titel, text, fotos, aid, standort, massnahme) {
   var d = todayStr(), m = null;
   for (var i = 0; i < DB.maengel.length; i++) { var x = DB.maengel[i]; if (x.qrKey === key && x.gid === gid && x.datum === d && x.typ === 'taetigkeit') { m = x; break; } }
   if (!m) { m = { id: uid(), gid: gid, nr: nextMangelNr(), typ: 'taetigkeit', begehungId: '', aid: aid || '', datum: d, titel: titel, beschreibung: '', standort: standort || '', inventar: '', massnahme: '', prioritaet: 'mittel', frist: '', status: 'behoben', behobenAm: d, zustaendig: DB.settings.letzterPruefer || '', arbeitszeit: '', quelle: 'Kontrolle per QR-Code', fotos: [], qrKey: key }; DB.maengel.push(m); }
-  var zeit = new Date(), hm = ('0' + zeit.getHours()).slice(-2) + ':' + ('0' + zeit.getMinutes()).slice(-2);
-  m.beschreibung = text + ' (' + hm + (DB.settings.letzterPruefer ? ', ' + DB.settings.letzterPruefer : '') + ')';
+  var zeit = new Date(), hm = ('0' + zeit.getHours()).slice(-2) + ':' + ('0' + zeit.getMinutes()).slice(-2), wer = DB.settings.letzterPruefer || '';
+  m.titel = titel;
+  m.beschreibung = 'Kontrolle vor Ort am ' + fmtD(d) + ' um ' + hm + ' Uhr' + (wer ? ' durch ' + wer : '') + '.\n' + text;
+  m.massnahme = massnahme || 'Keine Maßnahme erforderlich.';
+  if (wer) m.zustaendig = wer;
   if (fotos && fotos.length) m.fotos = (m.fotos || []).concat(fotos);
   save('maengel'); rptEintrag(gid, d, m.id);
   return m;
@@ -3861,6 +3870,7 @@ function openSettings() {
   setTimeout(offlineFrage, 50);
   if (pfJanibaLizenz()) h += '<div class="grp">Kundenansicht</div><p class="small" style="line-height:1.5">' + (pfKundensicht() ? '<b>Kundenansicht ist an</b> - Prüffristen sind auf diesem Gerät gesperrt wie beim Kunden.' : 'Auf diesem Gerät (Janiba-Lizenz) ist nichts gesperrt. Zum Ausprobieren, was der Kunde sieht:') + '</p><button class="btn full" onclick="pfKundensichtUm()">' + (pfKundensicht() ? 'Kundenansicht beenden' : 'Als Kunde ansehen (Prüffristen sperren)') + '</button>';
   if (pfFachfirma()) h += '<div class="grp">Fachfirma-Code</div><p class="small" style="line-height:1.5">Code für heute: <b style="font-size:20px;letter-spacing:2px;color:var(--tx)">' + pfTagesCode(todayStr()).replace(/(\d{3})/, '$1 ') + '</b><br>Damit schalten Sie beim Kunden die Prüffristen frei (gilt bis Mitternacht, nicht an Kunden weitergeben).</p>';
+  h += '<div class="grp">Mein Name</div><p class="small" style="line-height:1.45;margin-top:0">Wird bei Begehungen und QR-Kontrollen als „durchgeführt von“ eingetragen (gilt nur für dieses Gerät).</p><input id="s_wer" value="' + esc(DB.settings.letzterPruefer || '') + '" placeholder="z. B. Wolfgang Janiba" onchange="werMerken(this.value);toast(\'Name gespeichert\')">';
   h += '<div class="grp">Offline-Modus</div><p class="small" id="offl_st" style="line-height:1.5">' + offlineText() + '</p>';
   h += '<div class="grp">Info</div><p class="small" style="line-height:1.5">Brandschutzbuch ' + esc(verText()) + ' <span class="lnk" onclick="checkUpdate(true)">auf Update prüfen</span><br>' + esc(FIRMA_KONTAKT) + '</p>';
   modal('Einstellungen', h, [{ label: 'Schließen', fn: function () { closeModal(); render(); } }]);
@@ -5218,6 +5228,7 @@ function qrOeffnen(a) {
     (a.standort ? '<div style="font-size:15px;margin-bottom:6px">' + esc(a.standort) + '</div>' : '') +
     '<table class="kv"><tr><td>Nächste Prüfung</td><td>' + anlStatus(a) + '</td></tr><tr><td>Letzte Prüfung</td><td>' + (fmtD(a.letztePruefung) || '-') + '</td></tr></table>';
   if (offen.length) { h += '<div class="grp">Offene Mängel hier (' + offen.length + ')</div>'; for (var j = 0; j < offen.length; j++) h += mangelRow(offen[j]); }
+  h += '<label style="margin-top:12px">Kontrolle durchgeführt von</label><input id="qr_wer" value="' + esc(DB.settings.letzterPruefer || '') + '" placeholder="Ihr Name" onchange="werMerken(this.value)">';
   h += '<button class="btn pri full" style="margin-top:16px;font-size:18px;padding:16px" onclick="qrMangel(\'' + a.id + '\')">📷 Mangel mit Foto</button>' +
     '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1;font-size:17px;padding:14px;color:var(--ok);font-weight:700" onclick="qrOk(\'' + a.id + '\')">✓ In Ordnung</button>' +
     '<button class="btn" style="flex:1;font-size:16px;padding:14px;color:var(--ok);font-weight:700" onclick="$(\'qr_okf\').click()">📷 In Ordnung + Foto</button></div>' +
@@ -5234,11 +5245,16 @@ function qrMangel(aid) {
   });
   var fi = $('m_fin'); if (fi) { try { fi.click(); } catch (e) {} }
 }
+function werMerken(v) { v = String(v || '').replace(/^\s+|\s+$/g, ''); if (v && v !== DB.settings.letzterPruefer) { DB.settings.letzterPruefer = v; save('settings'); } }
 function qrOk(aid, fotos) {
   var a = findById(DB.anlagen, aid); if (!a) return;
+  if ($('qr_wer')) werMerken(val('qr_wer'));
+  if (!DB.settings.letzterPruefer) { toast('Bitte zuerst Ihren Namen eintragen'); var w = $('qr_wer'); if (w) w.focus(); return; }
   DB.pruefungen.push({ id: uid(), gid: a.gid, aid: aid, datum: todayStr(), art: 'Sichtkontrolle (QR-Code)', sicht: true, firma: '', pruefer: DB.settings.letzterPruefer || '', ergebnis: 'ok', bemerkung: 'Sichtkontrolle per QR-Code - ändert keine Prüffrist' });
   save('pruefungen');
-  qrProtokoll(a.gid, 'a~' + a.id, 'Kontrolle: ' + anlName(a) + (a.standort ? ' - ' + a.standort : ''), 'Per QR-Code kontrolliert - in Ordnung', fotos || [], a.id, a.standort);
+  qrProtokoll(a.gid, 'a~' + a.id, 'Sichtkontrolle ' + anlName(a) + (a.standort ? ' (' + a.standort + ')' : ''),
+    'Ergebnis: in Ordnung - keine Mängel festgestellt.' + (fotos && fotos.length ? '\nFotonachweis siehe Bild.' : '') +
+    (a.naechstePruefung ? '\nNächste Prüfung durch die Fachfirma: ' + fmtD(a.naechstePruefung) + '.' : ''), fotos || [], a.id, a.standort);
   toast('In Ordnung - im Bericht vom ' + fmtD(todayStr()) + ' protokolliert');
   qrScan();
 }
