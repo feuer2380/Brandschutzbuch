@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.55';
-var APP_STAND = '26.12.2026 09:45';
+var APP_VERSION = '2.56';
+var APP_STAND = '26.12.2026 10:00';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -4891,11 +4891,16 @@ function qrPosPdf() {
 }
 /* ---------- QR als Bild für Etikettendrucker (z. B. Katasymbol T80M): QR oben, Text darunter, reines Schwarz/Weiß ---------- */
 function qrBildCanvas(it, gr) {
-  var m = /^(\d+)x(\d+)$/.exec(gr || '50x50'), Wmm = m ? +m[1] : 50, Hmm = m ? +m[2] : 50, D = 12; /* 12 Punkte je mm = ca. 300 dpi */
+  var m = /^(\d+)x(\d+)$/.exec(gr || '50x50'), Wmm = m ? +m[1] : 50, Hmm = m ? +m[2] : 50, D = 8; /* 8 Punkte je mm = 203 dpi wie der Etikettendrucker - keine Skalierung, scharfe Schrift */
   var W = Wmm * D, H = Hmm * D, pad = Math.round(1.5 * D), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   var c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#000';
   /* Platz für Text: 3 bis 4 Zeilen */
-  var fsG = Math.round(Math.min(W / 9, H / 9)), fsT = Math.round(fsG * 0.62), fsK = Math.round(fsG * 0.48);
+  var fsG = Math.round(Math.min(W / 8.5, H / 8.5)), fsT = Math.round(Math.max(fsG * 0.75, D * 2.6)), fsK = Math.round(Math.max(fsG * 0.6, D * 2.2));
+  function sw(cv2) { /* reines Schwarz/Weiß - keine Graustufen, die der Drucker zerrastert */
+    var cx = cv2.getContext('2d'), id = cx.getImageData(0, 0, cv2.width, cv2.height), d = id.data;
+    for (var i = 0; i < d.length; i += 4) { var v = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    cx.putImageData(id, 0, 0); return cv2;
+  }
   function passend(t, fs, bold, maxW) { /* Schrift verkleinern, bis das längste Wort in die Zeile passt */
     c.font = (bold ? 'bold ' : '') + fs + 'px Helvetica, Arial, sans-serif';
     var w = String(t || '').split(/\s+/), mx = 0; for (var i = 0; i < w.length; i++) mx = Math.max(mx, c.measureText(w[i]).width);
@@ -4914,28 +4919,33 @@ function qrBildCanvas(it, gr) {
     /* breites Etikett: QR links (so groß wie möglich), Text rechts */
     var G2 = QRM.make(it.url), n2 = G2.length, mod2 = Math.max(1, Math.floor((H - 2 * pad) / (n2 + 2))), qs2 = mod2 * n2, qy2 = Math.round((H - qs2) / 2), qx2 = pad;
     for (var r2 = 0; r2 < n2; r2++) for (var c2 = 0; c2 < n2; c2++) if (G2[r2][c2]) c.fillRect(qx2 + c2 * mod2, qy2 + r2 * mod2, mod2, mod2);
-    var tx = qx2 + qs2 + pad, tw2 = W - tx - pad * 0.7, fG = Math.round(H / 6.2), fT = Math.round(fG * 0.66), fK = Math.round(fG * 0.5);
+    var tx = qx2 + qs2 + pad, tw2 = W - tx - pad * 0.7, fG = Math.round(H / 6.2), fT = Math.round(Math.max(fG * 0.7, D * 2.6)), fK = Math.round(Math.max(fG * 0.55, D * 2.2));
     fT = passend(it.titel, fT, true, tw2); fK = Math.min(fK, passend((it.unter || '') + ' ' + (it.geb || ''), fK, false, tw2));
     var zT2 = umbruch(it.titel, fT, true, tw2, 3), zU2 = it.unter ? umbruch(it.unter, fK, false, tw2, 2) : [], zG2 = it.geb ? umbruch(it.geb, fK, false, tw2, 2) : [];
     var y2 = pad + fG * 0.85; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     c.font = 'bold ' + fG + 'px Helvetica, Arial, sans-serif'; c.fillText(it.gross || '', tx, y2); y2 += fT * 1.25;
     c.font = 'bold ' + fT + 'px Helvetica, Arial, sans-serif'; for (var a2 = 0; a2 < zT2.length; a2++) { c.fillText(zT2[a2], tx, y2); y2 += fT * 1.12; }
-    c.font = fK + 'px Helvetica, Arial, sans-serif'; y2 += fK * 0.15; for (var u2 = 0; u2 < zU2.length; u2++) { c.fillText(zU2[u2], tx, y2); y2 += fK * 1.15; }
+    c.font = 'bold ' + fK + 'px Helvetica, Arial, sans-serif'; y2 += fK * 0.15; for (var u2 = 0; u2 < zU2.length; u2++) { c.fillText(zU2[u2], tx, y2); y2 += fK * 1.15; }
     for (var g2 = 0; g2 < zG2.length; g2++) { c.fillText(zG2[g2], tx, y2); y2 += fK * 1.15; }
-    return cv;
+    return sw(cv);
   }
   var tw = W - 2 * pad; fsT = passend(it.titel, fsT, true, tw);
-  var zT = umbruch(it.titel, fsT, true, tw, 2), zU = it.unter ? umbruch(it.unter, fsK, false, tw, 1) : [], zG = it.geb ? umbruch(it.geb, fsK, false, tw, 1) : [];
-  var textH = fsG * 1.1 + zT.length * fsT * 1.12 + (zU.length + zG.length) * fsK * 1.15 + pad * 0.4;
-  var G = QRM.make(it.url), n = G.length, qMax = Math.min(W - 2 * pad, H - 2 * pad - textH), mod = Math.max(1, Math.floor(qMax / (n + 2))), qs = mod * n;
+  var zT = umbruch(it.titel, fsT, true, tw, 2), zU = it.unter ? umbruch(it.unter, fsK, true, tw, 1) : [], zG = it.geb ? umbruch(it.geb, fsK, true, tw, 1) : [];
+  var G = QRM.make(it.url), n = G.length, textH, qMax, mod;
+  function mass() { textH = fsG * 1.1 + zT.length * fsT * 1.12 + (zU.length + zG.length) * fsK * 1.15 + pad * 0.4; qMax = Math.min(W - 2 * pad, H - 2 * pad - textH); mod = Math.max(1, Math.floor(qMax / (n + 2))); }
+  mass();
+  /* kleines Etikett: lieber Zusatzzeilen weglassen, als den QR-Code unlesbar klein zu machen (mind. 3 Punkte je Modul) */
+  if (mod < 3 && zG.length) { zG = []; mass(); }
+  if (mod < 3 && zU.length) { zU = []; mass(); }
+  var qs = mod * n;
   var qx = Math.round((W - qs) / 2), qy = pad + mod;
   for (var r = 0; r < n; r++) for (var cc = 0; cc < n; cc++) if (G[r][cc]) c.fillRect(qx + cc * mod, qy + r * mod, mod, mod);
   var y = qy + qs + mod + fsG; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   c.font = 'bold ' + fsG + 'px Helvetica, Arial, sans-serif'; c.fillText(it.gross || '', W / 2, y); y += fsT * 1.15;
   c.font = 'bold ' + fsT + 'px Helvetica, Arial, sans-serif'; for (var a = 0; a < zT.length; a++) { c.fillText(zT[a], W / 2, y); y += fsT * 1.12; }
-  c.font = fsK + 'px Helvetica, Arial, sans-serif'; for (var u = 0; u < zU.length; u++) { c.fillText(zU[u], W / 2, y); y += fsK * 1.15; }
+  c.font = 'bold ' + fsK + 'px Helvetica, Arial, sans-serif'; for (var u = 0; u < zU.length; u++) { c.fillText(zU[u], W / 2, y); y += fsK * 1.15; }
   for (var q = 0; q < zG.length; q++) { c.fillText(zG[q], W / 2, y); y += fsK * 1.15; }
-  return cv;
+  return sw(cv);
 }
 var QR_BILDER = [];
 function qrBilder(items, gr) {
