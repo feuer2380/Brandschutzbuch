@@ -116,11 +116,14 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.54';
-var APP_STAND = '26.12.2026 09:30';
+var APP_VERSION = '2.55';
+var APP_STAND = '26.12.2026 09:45';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
-function pfFachfirma() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
+function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
+function pfKundensicht() { try { return localStorage.getItem('bsb_kundensicht') === '1'; } catch (e) { return false; } }
+function pfFachfirma() { return pfJanibaLizenz() && !pfKundensicht(); }
+function pfKundensichtUm() { var an = !pfKundensicht(); try { if (an) localStorage.setItem('bsb_kundensicht', '1'); else localStorage.removeItem('bsb_kundensicht'); sessionStorage.removeItem('bsb_pf_frei'); } catch (e) {} closeModal(); render(); toast(an ? 'Kundenansicht: Prüffristen gesperrt wie beim Kunden' : 'Fachfirma-Ansicht: alles freigeschaltet'); }
 function pfTagesCode(d) { var h = fnv('PF|' + d + '|' + LIZ_SALT); return String(100000 + (h % 900000)); }
 function pfGestern() { var d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function pfDarf() {
@@ -3856,6 +3859,7 @@ function openSettings() {
     '<label>Sicherung wiederherstellen (ersetzt alles)</label><div class="small" style="margin-bottom:6px;line-height:1.45">Achtung: alle Daten auf diesem Gerät werden durch die Sicherung ersetzt.</div><input type="file" accept=".json,application/json" onchange="importBackup(this)">' +
     '<button class="btn full" style="margin-top:14px" onclick="speicherTest()">Speicher-Selbsttest</button>';
   setTimeout(offlineFrage, 50);
+  if (pfJanibaLizenz()) h += '<div class="grp">Kundenansicht</div><p class="small" style="line-height:1.5">' + (pfKundensicht() ? '<b>Kundenansicht ist an</b> - Prüffristen sind auf diesem Gerät gesperrt wie beim Kunden.' : 'Auf diesem Gerät (Janiba-Lizenz) ist nichts gesperrt. Zum Ausprobieren, was der Kunde sieht:') + '</p><button class="btn full" onclick="pfKundensichtUm()">' + (pfKundensicht() ? 'Kundenansicht beenden' : 'Als Kunde ansehen (Prüffristen sperren)') + '</button>';
   if (pfFachfirma()) h += '<div class="grp">Fachfirma-Code</div><p class="small" style="line-height:1.5">Code für heute: <b style="font-size:20px;letter-spacing:2px;color:var(--tx)">' + pfTagesCode(todayStr()).replace(/(\d{3})/, '$1 ') + '</b><br>Damit schalten Sie beim Kunden die Prüffristen frei (gilt bis Mitternacht, nicht an Kunden weitergeben).</p>';
   h += '<div class="grp">Offline-Modus</div><p class="small" id="offl_st" style="line-height:1.5">' + offlineText() + '</p>';
   h += '<div class="grp">Info</div><p class="small" style="line-height:1.5">Brandschutzbuch ' + esc(verText()) + ' <span class="lnk" onclick="checkUpdate(true)">auf Update prüfen</span><br>' + esc(FIRMA_KONTAKT) + '</p>';
