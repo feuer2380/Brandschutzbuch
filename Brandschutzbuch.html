@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.60';
-var APP_STAND = '26.12.2026 11:00';
+var APP_VERSION = '2.61';
+var APP_STAND = '26.12.2026 12:45';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5165,14 +5165,28 @@ function qrScan(ziel, titel) {
     '<video id="qr_vid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
     '<div style="position:absolute;left:15%;top:20%;width:70%;height:52%;border:3px solid rgba(255,255,255,.85);border-radius:14px"></div></div>' +
     '<div id="qr_st" class="small" style="margin-top:8px;line-height:1.4">Kamera wird gestartet ... QR-Code in den Rahmen halten.</div>' +
+    '<button class="btn full" id="qr_fb" style="margin-top:10px" onclick="$(\'qr_fi\').click()">📷 Foto vom QR-Code aufnehmen</button>' +
+    '<input id="qr_fi" type="file" accept="image/*" capture="environment" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="qrFotoLesen(this)">' +
     '<label>Oder Etiketten-Nummer eingeben</label><div style="display:flex;gap:8px"><input id="qr_nr" type="text" inputmode="numeric" placeholder="z. B. 17" style="flex:1"><button class="btn pri" onclick="qrNrOk()">Öffnen</button></div>';
   if (ziel) h = '<div class="hint" style="margin-top:8px">' + esc(titel || 'Vorhandenen QR-Code des Geräts scannen') + '</div>' + h.replace(/<label>Oder Etiketten-Nummer eingeben[\s\S]*$/, '');
   modal(ziel ? 'Vorhandenen QR-Code einlesen' : 'QR scannen', h, [{ label: 'Schließen', fn: closeModal }]);
   var st = function (t) { var e = $('qr_st'); if (e) e.innerHTML = t; };
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st('Kamera ist hier nicht verfügbar - bitte die Nummer vom Etikett eingeben.'); return; }
   SCAN = { aktiv: true, ziel: typeof ziel === 'function' ? ziel : null };
   var meinScan = SCAN;
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (stream) {
+  function keineKamera(er) {
+    var nm = er && er.name ? er.name : '', abgelehnt = /NotAllowed|Security|Permission/i.test(nm);
+    st('<b>Live-Kamera nicht verfügbar' + (nm ? ' (' + esc(nm) + ')' : '') + '.</b> Einfach <b>„📷 Foto vom QR-Code aufnehmen“</b> tippen - das geht immer.' +
+      (abgelehnt ? '<br><span style="opacity:.8">Für die Live-Kamera: am iPhone <b>Einstellungen → Apps → Safari → Kamera → „Erlauben“</b> (bzw. in Safari „aA“ → Website-Einstellungen → Kamera). Danach die App ganz schließen und neu öffnen.</span>' : ''));
+    var b = $('qr_fb'); if (b) { b.className = 'btn pri full'; b.style.fontSize = '17px'; b.style.padding = '14px'; }
+    var vv = $('qr_vid'); if (vv && vv.parentNode) vv.parentNode.style.display = 'none';
+    if (SCAN && SCAN.stream) { try { SCAN.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} SCAN.stream = null; }
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { keineKamera(null); return; }
+  function holeKamera(c) { return navigator.mediaDevices.getUserMedia(c); }
+  holeKamera({ video: { facingMode: { ideal: 'environment' } }, audio: false })['catch'](function (er) {
+    if (er && /NotAllowed|Security/i.test(er.name || '')) throw er;
+    return holeKamera({ video: true, audio: false });
+  }).then(function (stream) {
     if (SCAN !== meinScan) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
     SCAN.stream = stream; var v = $('qr_vid'); if (!v) { qrScanStop(); return; }
     v.srcObject = stream; try { v.play(); } catch (e) {}
@@ -5184,7 +5198,15 @@ function qrScan(ziel, titel) {
       if (!ok) { st('Der QR-Leser konnte nicht geladen werden (keine Internetverbindung?). Bitte die Nummer vom Etikett eingeben.'); return; }
       los(function (cv, done) { var c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height), r = window.jsQR(d.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' }); done(r ? r.data : ''); });
     });
-  }, function () { st('Kein Zugriff auf die Kamera. Bitte in den Einstellungen des Handys die Kamera für diese App/den Browser erlauben - oder die Nummer vom Etikett eingeben.'); qrScanStop(); });
+  }, function (er) { if (SCAN === meinScan) keineKamera(er); });
+}
+/* gelesenen QR-Text auswerten - true = erledigt (Scanner zu), false = weiter scannen */
+function qrText(meinScan, txt) {
+        if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return true; }
+        if (txt) { var kz = qrKurzFinde(txt); if (kz) { if (kz.fehlt) { var e3 = $('qr_st'); if (e3) e3.innerHTML = '<span style="color:var(--red2)">Dieser Brandschutzbuch-Code gehört zu keinem Gebäude auf diesem Gerät.</span>'; return false; } qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e6) {} if (kz.a) qrOeffnen(kz.a); else qrPosOeffnen(kz); return true; } }
+        if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return true; } }
+        if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return true; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return true; } if (!/[#&?]q[rb]=/.test(txt) && curGeb()) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e7) {} unbekZuordnen(String(txt).replace(/^\s+|\s+$/g, '')); return true; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
+        return false;
 }
 function qrLoop(meinScan, v, dec) {
   if (SCAN !== meinScan) return;
@@ -5197,16 +5219,42 @@ function qrLoop(meinScan, v, dec) {
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       dec(cv, function (txt) {
         if (SCAN !== meinScan) return;
-        if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return; }
-        if (txt) { var kz = qrKurzFinde(txt); if (kz) { if (kz.fehlt) { var e3 = $('qr_st'); if (e3) e3.innerHTML = '<span style="color:var(--red2)">Dieser Brandschutzbuch-Code gehört zu keinem Gebäude auf diesem Gerät.</span>'; SCAN.t = setTimeout(tick, 600); return; } qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e6) {} if (kz.a) qrOeffnen(kz.a); else qrPosOeffnen(kz); return; } }
-        if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return; } }
-        if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return; } if (!/[#&?]q[rb]=/.test(txt) && curGeb()) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e7) {} unbekZuordnen(String(txt).replace(/^\s+|\s+$/g, '')); return; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
-        SCAN.t = setTimeout(tick, 250);
+        if (txt && qrText(meinScan, txt)) return;
+        SCAN.t = setTimeout(tick, txt ? 600 : 250);
       });
       return;
     }
     SCAN.t = setTimeout(tick, 250);
   })();
+}
+/* Ausweg ohne Live-Kamera: Foto vom QR-Code aufnehmen (geht am iPhone immer, auch ohne Kamera-Freigabe) */
+function qrFotoLesen(input) {
+  var f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  var st = function (t) { var e = $('qr_st'); if (e) e.innerHTML = t; };
+  st('Foto wird gelesen ...');
+  if (!SCAN) SCAN = { aktiv: true, ziel: null };
+  var meinScan = SCAN;
+  ladeJsQr(function (ok) {
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () {
+      var groessen = [900, 1400, 600, 2000], k = 0, cv = document.createElement('canvas'), det = null;
+      try { if (window.BarcodeDetector) det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+      function versuch() {
+        if (k >= groessen.length) { URL.revokeObjectURL(url); st('<span style="color:var(--red2)">Auf dem Foto wurde kein QR-Code erkannt.</span> Bitte näher heran (Code soll das Bild gut ausfüllen), scharf stellen und nochmal versuchen.'); return; }
+        var sc = Math.min(1, groessen[k++] / Math.max(img.naturalWidth, img.naturalHeight));
+        cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+        var c = cv.getContext('2d'); c.drawImage(img, 0, 0, cv.width, cv.height);
+        function fertig(txt) { if (txt) { URL.revokeObjectURL(url); if (!qrText(meinScan, txt)) st('<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Stelle auf diesem Gerät.</span>'); } else versuch(); }
+        if (det) { det.detect(cv).then(function (r) { fertig(r && r.length ? r[0].rawValue : ''); }, function () { fertig(''); }); return; }
+        if (!ok || !window.jsQR) { URL.revokeObjectURL(url); st('Der QR-Leser konnte nicht geladen werden - bitte einmal mit Internet öffnen, danach geht es auch offline.'); return; }
+        var d = c.getImageData(0, 0, cv.width, cv.height), r = window.jsQR(d.data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' });
+        fertig(r ? r.data : '');
+      }
+      versuch();
+    };
+    img.onerror = function () { st('Das Foto konnte nicht geöffnet werden.'); };
+    img.src = url;
+  });
 }
 function qrFinde(txt) {
   var m = /[#&?]qr=([A-Za-z0-9_\-]+)/.exec(String(txt || ''));
