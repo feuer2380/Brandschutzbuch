@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.48';
-var APP_STAND = '25.12.2026 15:30';
+var APP_VERSION = '2.49';
+var APP_STAND = '26.12.2026 06:30';
 var UPD = null;
 function verText() { return 'Version ' + APP_VERSION + ' vom ' + APP_STAND; }
 function verFooter() {
@@ -4682,6 +4682,39 @@ function stelleCode(key, sid) {
   }, 'Den vorhandenen QR-Aufkleber von „' + stelleLabel(st) + '“ scannen');
 }
 function stelleCodeWeg(key, sid) { var g = curGeb(), st = findById(g.stellen[key], sid); if (st) { delete st.code; stellenSpeichern(g); } stellenPos(key); }
+/* unbekannter (fremder) QR-Aufkleber gescannt -> gleich fragen, wohin er gehört */
+var UNB_CODE = '';
+function unbekZuordnen(code) {
+  var g = curGeb(); if (!g) return; UNB_CODE = code;
+  var l = stellenListePos(g), sm = g.stellen || {}, frei = '', i, j, opt = '';
+  for (i = 0; i < l.length; i++) {
+    var L = sm[l[i].key] || [];
+    for (j = 0; j < L.length; j++) if (!L[j].code) frei += '<div class="row" onclick="unbekStelle(\'' + l[i].key + '\',\'' + L[j].id + '\')"><div class="m"><div class="t">' + esc(stelleLabel(L[j])) + '</div><div class="s">' + esc(l[i].titel) + '</div></div><span class="small">wählen ›</span></div>';
+    opt += '<option value="' + esc(l[i].key) + '"' + (l[i].key === '62' ? ' selected' : '') + '>' + esc(l[i].titel) + '</option>';
+  }
+  var anl = '';
+  for (i = 0; i < DB.anlagen.length; i++) { var a = DB.anlagen[i]; if (a.gid === g.id && !a.code) anl += '<div class="row" onclick="unbekAnlage(\'' + a.id + '\')"><div class="m"><div class="t">' + esc(anlName(a)) + '</div><div class="s">' + esc(a.standort || 'Prüfstelle (Prüffristen)') + '</div></div><span class="small">wählen ›</span></div>'; }
+  var h = '<p class="small" style="line-height:1.45">Dieser QR-Aufkleber ist im Brandschutzbuch <b>noch nicht verknüpft</b> (z. B. ein Aufkleber aus der Brandschutzverwaltung). Wozu gehört er? Die Zuordnung wird gespeichert - beim nächsten Scan öffnet sich die Stelle sofort.</p>' +
+    '<div class="small" style="word-break:break-all;opacity:.7;margin-bottom:6px">Code: ' + esc(code) + '</div>' +
+    (frei ? '<div class="grp">Vorhandene Stelle ohne QR-Code</div>' + frei : '') +
+    '<div class="grp" style="margin-top:12px">Neue Stelle anlegen</div><label>Position</label><select id="ub_k">' + opt + '</select>' +
+    '<div class="two"><div><label>Bezeichnung</label><input id="ub_n" placeholder="z. B. Tür 4 / Feuerlöscher 7"></div><div><label>Standort</label><input id="ub_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+    '<button class="btn pri full" style="margin-top:8px" onclick="unbekNeu()">Anlegen und verknüpfen</button>' +
+    (anl ? '<div class="grp" style="margin-top:12px">Prüfstelle (Prüffristen)</div>' + anl : '');
+  modal('Unbekannter QR-Code', h, [{ label: 'Abbrechen', fn: closeModal }, { label: 'Neu scannen', fn: function () { closeModal(); qrScan(); } }]);
+}
+function unbekFertig(g) {
+  stellenSpeichern(g); var fc = fremdCodeFinde(UNB_CODE); closeModal();
+  if (fc && fc.p) { toast('QR-Code verknüpft'); qrPosOeffnen(fc); } else if (fc && fc.a) { toast('QR-Code verknüpft'); qrOeffnen(fc.a); } else { toast('QR-Code verknüpft'); render(); }
+}
+function unbekStelle(key, sid) { var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st || !UNB_CODE) return; st.code = UNB_CODE; unbekFertig(g); }
+function unbekNeu() {
+  var g = curGeb(), key = val('ub_k'); if (!key || !UNB_CODE) return;
+  if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
+  g.stellen[key].push({ id: uid(), name: val('ub_n') || ('Stelle ' + (g.stellen[key].length + 1)), ort: val('ub_o'), code: UNB_CODE });
+  unbekFertig(g);
+}
+function unbekAnlage(aid) { var a = findById(DB.anlagen, aid); if (!a || !UNB_CODE) return; a.code = UNB_CODE; save('anlagen'); closeModal(); toast('QR-Code verknüpft'); qrOeffnen(a); }
 /* auch Prüfstellen (Prüffristen) können einen vorhandenen QR-Aufkleber bekommen */
 function anlCode(aid) {
   var a = findById(DB.anlagen, aid); if (!a) return;
@@ -5015,7 +5048,7 @@ function qrLoop(meinScan, v, dec) {
         if (SCAN !== meinScan) return;
         if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return; }
         if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return; } }
-        if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
+        if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return; } if (!/[#&?]q[rb]=/.test(txt) && curGeb()) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e7) {} unbekZuordnen(String(txt).replace(/^\s+|\s+$/g, '')); return; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
         SCAN.t = setTimeout(tick, 250);
       });
       return;
