@@ -116,9 +116,25 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.49';
-var APP_STAND = '26.12.2026 06:30';
+var APP_VERSION = '2.50';
+var APP_STAND = '26.12.2026 07:45';
 var UPD = null;
+/* ---------- Offline-Modus ---------- */
+var OFFL = { st: null, fehlt: false };
+function offlineBalken() {
+  var b = $('offl_bar'), off = navigator.onLine === false;
+  if (!b) { b = document.createElement('div'); b.id = 'offl_bar'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 2px);z-index:9999;background:#b45309;color:#fff;font:600 11px/1 system-ui,sans-serif;padding:4px 10px;border-radius:10px;pointer-events:none;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35)'; b.textContent = 'Offline – alles wird am Gerät gespeichert'; document.body.appendChild(b); }
+  b.style.display = off ? 'block' : 'none';
+}
+function offlineFrage() { try { var c = navigator.serviceWorker && navigator.serviceWorker.controller; if (c) c.postMessage('bsb-offline-status'); } catch (e) {} }
+function offlineText() {
+  if (!/^https?:$/.test(location.protocol)) return 'Offline: die App läuft als Datei direkt vom Gerät.';
+  if (OFFL.fehlt || !('serviceWorker' in navigator)) return '<span style="color:var(--red2)">Offline-Modus nicht aktiv</span> - die Datei sw.js fehlt am Server bzw. der Browser unterstützt es nicht.';
+  var st = OFFL.st;
+  if (!st) return 'Offline-Modus wird eingerichtet ... (App einmal mit Internet neu öffnen)';
+  if (st.app && st.pdf) return '<span style="color:var(--ok,#15803d);font-weight:700">&#10003; Offline bereit</span> - App' + (st.pdf ? ', PDF-Berichte' : '') + (st.qr ? ', QR-Scanner' : '') + ' sind am Gerät gespeichert. Ohne Internet weiterarbeiten; der Abgleich erfolgt, sobald wieder Internet da ist.';
+  return 'Offline-Modus wird eingerichtet ... (App einmal mit Internet neu öffnen)';
+}
 function verText() { return 'Version ' + APP_VERSION + ' vom ' + APP_STAND; }
 function verFooter() {
   return '<div style="text-align:center;margin:22px 0 8px;font-size:12px;color:var(--mut)" onclick="checkUpdate(true)">App-' + esc(verText()) + ' &middot; <span class="lnk">auf Update prüfen</span></div>' + (typeof cloudFuss === 'function' ? cloudFuss() : '');
@@ -130,6 +146,7 @@ function updBanner() {
 function doUpdate() { location.replace(location.pathname + '?v=' + encodeURIComponent((UPD ? UPD.v : '') + '-' + Date.now())); }
 function checkUpdate(manual) {
   if (!/^https?:$/.test(location.protocol) || !window.fetch) { if (manual) toast('Update-Prüfung nur online möglich'); return; }
+  if (navigator.onLine === false) { if (manual) toast('Kein Internet - Update-Prüfung später'); return; }
   if (manual) toast('Prüfe auf Update ...');
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
     var mv = /var APP_VERSION = '([^']+)'/.exec(t), md = /var APP_STAND = '([^']+)'/.exec(t);
@@ -3752,6 +3769,8 @@ function openSettings() {
     '<label>Sicherung dazuladen (zusammenführen)</label><div class="small" style="margin-bottom:6px;line-height:1.45">Vorhandene Daten bleiben erhalten, Neues aus der Sicherung kommt dazu - z. B. Daten vom PC aufs Handy.</div><input type="file" accept=".json,application/json" onchange="mergeBackup(this)">' +
     '<label>Sicherung wiederherstellen (ersetzt alles)</label><div class="small" style="margin-bottom:6px;line-height:1.45">Achtung: alle Daten auf diesem Gerät werden durch die Sicherung ersetzt.</div><input type="file" accept=".json,application/json" onchange="importBackup(this)">' +
     '<button class="btn full" style="margin-top:14px" onclick="speicherTest()">Speicher-Selbsttest</button>';
+  setTimeout(offlineFrage, 50);
+  h += '<div class="grp">Offline-Modus</div><p class="small" id="offl_st" style="line-height:1.5">' + offlineText() + '</p>';
   h += '<div class="grp">Info</div><p class="small" style="line-height:1.5">Brandschutzbuch ' + esc(verText()) + ' <span class="lnk" onclick="checkUpdate(true)">auf Update prüfen</span><br>' + esc(FIRMA_KONTAKT) + '</p>';
   modal('Einstellungen', h, [{ label: 'Schließen', fn: function () { closeModal(); render(); } }]);
 }
@@ -5202,8 +5221,11 @@ function init() {
   });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    try { navigator.serviceWorker.register('sw.js')['catch'](function () {}); } catch (e) {}
-  }
+    try { navigator.serviceWorker.register('sw.js')['catch'](function () { OFFL.fehlt = true; }); } catch (e) {}
+    try { navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.bsbOffline) { OFFL.st = ev.data; var el = $('offl_st'); if (el) el.innerHTML = offlineText(); } }); } catch (e3) {}
+  } else OFFL.fehlt = true;
+  offlineBalken();
+  window.addEventListener('online', offlineBalken); window.addEventListener('offline', offlineBalken);
 }
 init();
 </script>
