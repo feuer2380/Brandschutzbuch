@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.67';
-var APP_STAND = '28.12.2026 15:15';
+var APP_VERSION = '2.68';
+var APP_STAND = '28.12.2026 18:15';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5011,18 +5011,30 @@ function qrBildCanvas(it, gr) {
     for (var g2 = 0; g2 < zG2.length; g2++) { c.fillText(zG2[g2], tx, y2); y2 += fK * 1.15; }
     return sw(cv);
   }
-  var tw = W - 2 * pad; fsT = passend(it.titel, fsT, true, tw);
-  var zT = umbruch(it.titel, fsT, true, tw, 2), zU = it.unter ? umbruch(it.unter, fsK, true, tw, 1) : [], zG = it.geb ? umbruch(it.geb, fsK, true, tw, 1) : [];
-  var G = QRM.make(qrKurzVon(it.url)), n = G.length, textH, qMax, mod;
-  function mass() { textH = fsG * 1.1 + zT.length * fsT * 1.12 + (zU.length + zG.length) * fsK * 1.15 + pad * 0.4; qMax = Math.min(W - 2 * pad, H - 2 * pad - textH); mod = Math.max(1, Math.floor(qMax / (n + 2))); }
+  var tw = W - 2 * pad;
+  var G = QRM.make(qrKurzVon(it.url)), n = G.length, zT, zU, zG, textH, qMax, mod, ohneG = false, ohneU = false;
+  function mass() {
+    fsT = passend(it.titel, fsT, true, tw);
+    zT = umbruch(it.titel, fsT, true, tw, 2); zU = it.unter && !ohneU ? umbruch(it.unter, fsK, true, tw, 1) : []; zG = it.geb && !ohneG ? umbruch(it.geb, fsK, true, tw, 1) : [];
+    textH = fsG * 1.1 + zT.length * fsT * 1.12 + (zU.length + zG.length) * fsK * 1.15 + pad * 0.4;
+    qMax = Math.min(W - 2 * pad, H - 2 * pad - textH); mod = Math.max(1, Math.floor(qMax / (n + 3)));
+  }
   mass();
-  /* kleines Etikett: lieber Zusatzzeilen weglassen, als den QR-Code unlesbar klein zu machen (mind. 3 Punkte je Modul) */
-  if (mod < 3 && zG.length) { zG = []; mass(); }
-  if (mod < 3 && zU.length) { zU = []; mass(); }
+  /* QR-Code hat Vorrang: mind. ca. 60 % der kurzen Etikettenseite (grobe Punkte = auch schräg von der Seite lesbar).
+     Dafür zuerst die Schrift kleiner, dann Gebäude- und Zusatzzeile weglassen. */
+  var modZiel = Math.max(3, Math.floor(Math.min(W, H) * 0.6 / (n + 3))), fsGmin = Math.round(D * 2.6), fsTmin = Math.round(D * 2.1), fsKmin = Math.round(D * 1.8), schritt = 0;
+  while (mod < modZiel && schritt < 40) {
+    schritt++;
+    if (fsG > fsGmin || fsT > fsTmin || fsK > fsKmin) { fsG = Math.max(fsGmin, Math.round(fsG * 0.92)); fsT = Math.max(fsTmin, Math.round(fsT * 0.92)); fsK = Math.max(fsKmin, Math.round(fsK * 0.92)); }
+    else if (zG.length) ohneG = true;
+    else if (zU.length) ohneU = true;
+    else break;
+    mass();
+  }
   var qs = mod * n;
   var qx = Math.round((W - qs) / 2), qy = pad + mod;
   for (var r = 0; r < n; r++) for (var cc = 0; cc < n; cc++) if (G[r][cc]) c.fillRect(qx + cc * mod, qy + r * mod, mod, mod);
-  var y = qy + qs + mod + fsG; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  var y = qy + qs + Math.round(mod * 1.6) + fsG * 0.8; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   c.font = 'bold ' + fsG + 'px Helvetica, Arial, sans-serif'; c.fillText(it.gross || '', W / 2, y); y += fsT * 1.15;
   c.font = 'bold ' + fsT + 'px Helvetica, Arial, sans-serif'; for (var a = 0; a < zT.length; a++) { c.fillText(zT[a], W / 2, y); y += fsT * 1.12; }
   c.font = 'bold ' + fsK + 'px Helvetica, Arial, sans-serif'; for (var u = 0; u < zU.length; u++) { c.fillText(zU[u], W / 2, y); y += fsK * 1.15; }
