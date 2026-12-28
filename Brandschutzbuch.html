@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.73';
-var APP_STAND = '28.12.2026 19:30';
+var APP_VERSION = '2.74';
+var APP_STAND = '28.12.2026 19:55';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5257,8 +5257,9 @@ function qrScanStop() {
 /* derselbe bewährte QR-Leser wie in der Brandschutzverwaltung (html5-qrcode) */
 /* Einstellungen für schräge / kleine Etiketten: fast das ganze Bild auswerten (nicht nur ein kleines Quadrat), hohe Kamera-Auflösung, nur QR suchen */
 function qrLeserEinst() {
-  var e = { fps: 15, rememberLastUsedCamera: false,
-    qrbox: function (vw, vh) { var m = Math.max(150, Math.floor(Math.min(vw, vh) * 0.8)); return { width: m, height: m }; },
+  /* wieder genau die ursprüngliche, am iPhone bewährte Einstellung */
+  var e = { fps: 10, rememberLastUsedCamera: false,
+    qrbox: { width: 250, height: 250 },
     videoConstraints: { facingMode: { ideal: 'environment' } },
     supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] };
   return e;
