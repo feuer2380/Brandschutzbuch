@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.65';
-var APP_STAND = '26.12.2026 14:45';
+var APP_VERSION = '2.67';
+var APP_STAND = '28.12.2026 15:15';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -2162,7 +2162,7 @@ function startBegehung(vid, per, bid, qrSek) {
     BEG.st.push(ap && ap.status ? ap.status : ''); BEG.mk[BEG.st.length - 1] = !!(ap && ap.status && ptMangel(ap));
   }
   var st0 = ex ? begStand(ex) : null;
-  var h = (qrSek ? '<div class="hint" style="margin-top:10px;border-left:4px solid var(--red2)"><b>QR-Punkt: ' + esc(qrSek) + '</b><br>Es werden nur die Fragen dieses Punktes angezeigt. <span class="lnk" onclick="begQrAlle()">Alle Punkte zeigen</span>' +
+  var h = (qrSek ? '<div class="hint" style="margin-top:10px;border-left:4px solid var(--red2)"><b>QR-Punkt: ' + esc(qrSek) + '</b>' + (function () { var st = stelleZuSek(qrSek), gi = st ? geraetInfo(st) : ''; return gi ? '<div style="font-size:16px;font-weight:700;margin-top:4px">Gerät: ' + esc(gi) + '</div>' : (st ? '<div class="small" style="margin-top:4px">Fabrikat/Typ noch nicht eingetragen - <span class="lnk" onclick="stelleEdit(\'' + STELLE_HDR[qrSek].split('~')[0] + '\',\'' + st.id + '\')">jetzt eintragen</span></div>' : ''); })() + '<br>Es werden nur die Fragen dieses Punktes angezeigt. <span class="lnk" onclick="begQrAlle()">Alle Punkte zeigen</span>' +
     '<div style="margin-top:8px;display:flex;align-items:center;gap:10px"><button class="btn sm" onclick="$(\'bqf\').click()">📷 Foto zur Kontrolle</button><span id="bqfn" class="small"></span><input id="bqf" type="file" accept="image/*" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="begQrFoto(this)"></div>' +
     '<div class="small" style="margin-top:4px">Wird automatisch im Bericht vom Tag protokolliert.</div></div>' : '') +
     '<div class="small" style="margin-top:8px">' + esc(curGeb().name) + ' - ' + artLabel(v.art) + ' - ' + nFragen(v) + ' Fragen' + (v.mitMonat ? ' (inkl. monatliche Fragen)' : '') + '</div>' +
@@ -2293,7 +2293,8 @@ function saveBegehung(zwischen) {
     }
     if (mk && !hatte) {
       var mid = uid(); p.mid = mid;
-      neu.push({ id: mid, t: sec || v.name, b: v.punkte[j] + (bem ? '\n' + bem : ''), fotos: (BEG.fo && BEG.fo[j]) || [] });
+      var mSt = sec ? stelleZuSek(sec) : null;
+      neu.push({ id: mid, t: sec || v.name, b: v.punkte[j] + (bem ? '\n' + bem : '') + (mSt && geraetInfo(mSt) ? '\nGerät: ' + geraetInfo(mSt) : ''), fotos: (BEG.fo && BEG.fo[j]) || [], ort: mSt ? (mSt.ort || '') : '' });
     }
     pts.push(p);
   }
@@ -2313,7 +2314,9 @@ function saveBegehung(zwischen) {
         (qZ.length ? '\nKontrollierte Punkte:\n' + qZ.join('\n') : '') + (qOf ? '\n(' + qOf + (qOf === 1 ? ' Frage' : ' Fragen') + ' noch offen)' : '') +
         (BEG.qrFo && BEG.qrFo.length ? '\nFotonachweis siehe Bild.' : '');
       DB.settings.letzterPruefer = pr;
-      qrProtokoll(STATE.gid, 'p~' + BEG.qrSek, 'Kontrolle ' + BEG.qrSek.replace(/^Monatlich - /, ''), qTxt, BEG.qrFo || [], '', '',
+      var qSt = stelleZuSek(BEG.qrSek), qGi = qSt ? geraetInfo(qSt) : '';
+      if (qGi) qTxt = 'Gerät: ' + qGi + '\n' + qTxt;
+      qrProtokoll(STATE.gid, 'p~' + BEG.qrSek, 'Kontrolle ' + BEG.qrSek.replace(/^Monatlich - /, ''), qTxt, BEG.qrFo || [], '', qSt ? (qSt.ort || '') : '',
         qMa ? 'Mangel in die Mängelliste übernommen - Behebung veranlassen.' : 'Keine Maßnahme erforderlich.');
     }
   }
@@ -2321,7 +2324,7 @@ function saveBegehung(zwischen) {
   for (var z = 0; z < zus.length; z++) { var t = zus[z].replace(/^\s+|\s+$/g, ''); if (t) { neu.push({ id: uid(), t: t, b: '' }); b.zusatz = (b.zusatz || 0) + 1; } }
   if (neu.length) setTimeout(function () { var nIds = []; for (var q = 0; q < neu.length; q++) nIds.push(neu[q].id); rptAutoMaengel(STATE.gid, d, nIds); }, 0);
   for (var k = 0; k < neu.length; k++) {
-    DB.maengel.push({ id: neu[k].id, gid: STATE.gid, nr: nr++, begehungId: b.id, aid: '', datum: d, titel: neu[k].t, beschreibung: neu[k].b, standort: '', inventar: '', massnahme: '', prioritaet: 'mittel', frist: '', status: 'offen', typ: 'mangel', zustaendig: DB.settings.letzteZust || 'Brandschutzbeauftragter', arbeitszeit: '', quelle: v.name + (per ? ' ' + perLabel(per) : '') + ' vom ' + fmtD(d), fotos: neu[k].fotos || [] });
+    DB.maengel.push({ id: neu[k].id, gid: STATE.gid, nr: nr++, begehungId: b.id, aid: '', datum: d, titel: neu[k].t, beschreibung: neu[k].b, standort: neu[k].ort || '', inventar: '', massnahme: '', prioritaet: 'mittel', frist: '', status: 'offen', typ: 'mangel', zustaendig: DB.settings.letzteZust || 'Brandschutzbeauftragter', arbeitszeit: '', quelle: v.name + (per ? ' ' + perLabel(per) : '') + ' vom ' + fmtD(d), fotos: neu[k].fotos || [] });
   }
   b.offen = offen > 0;
   /* Termin (Teilbegehung) festhalten: wer, wann, Unterschrift - je Datum ein eigener Bericht möglich */
@@ -4745,6 +4748,46 @@ function fremdCodeFinde(txt) {
   }
   return null;
 }
+/* ---------- Gerätedaten je Stelle: Fabrikat und Typ mit Vorschlägen (freie Eingabe bleibt möglich) ---------- */
+var GERAET_VORSCHLAG = [
+  { re: /feuerl[öo]sch|l[öo]scher/i, name: 'Feuerlöscher', fab: ['Gloria', 'Bavaria', 'Minimax', 'Jockel', 'Total', 'Johnson Controls', 'Neuruppin', 'Sicli', 'Kidde', 'Andrea'],
+    typ: ['PD 6 GA – Pulver 6 kg', 'PD 12 GA – Pulver 12 kg', 'P 6 – Pulver 6 kg', 'P 12 – Pulver 12 kg', 'S 6 – Schaum 6 l', 'S 9 – Schaum 9 l', 'SKW 6 – Schaum 6 l', 'KS 2 – CO2 2 kg', 'KS 5 – CO2 5 kg', 'F 6 – Fettbrand 6 l', 'W 9 – Wasser 9 l', 'Lithium-Löscher'] },
+  { re: /feststell/i, name: 'Feststellanlage', fab: ['GEZE', 'dormakaba', 'Hekatron', 'ABUS', 'ASSA ABLOY', 'ECO Schulte'], typ: ['Haftmagnet mit Rauchschalter', 'Freilauf-Türschließer', 'Rauchschalterzentrale', 'Integrierte Feststellung im Obentürschließer'] },
+  { re: /brandschutzt[üu]r|rauchschutzt[üu]r|t[üu]ren|\btore\b/i, name: 'Tür', fab: ['Hörmann', 'Teckentrup', 'Novoferm', 'Schörghuber', 'Riexinger', 'Schüco', 'Forster', 'Wiener Türen'],
+    typ: ['EI2 30-C (T30) einflügelig', 'EI2 30-C (T30) zweiflügelig', 'EI2 60-C', 'EI2 90-C (T90)', 'EI2 30-C Sm (T30-RS)', 'E 30 Rauchschutz', 'Feuerschutztor'] },
+  { re: /klappe/i, name: 'Brandschutzklappe', fab: ['TROX', 'Schako', 'Wildeboer', 'Lindab', 'Systemair', 'Rf-Technologies'], typ: ['mit Schmelzlot', 'mit Motor (24 V)', 'mit Motor (230 V)', 'FKR-EU', 'FK2-EU', 'Entrauchungsklappe'] },
+  { re: /rwa|rauch.*abzug|rauchabzug|entrauch/i, name: 'RWA', fab: ['D+H', 'Aumüller', 'GEZE', 'SIMON RWA', 'STG-Beikirch', 'Gretsch-Unitas', 'Kingspan'], typ: ['RWA-Zentrale', 'RWA-Taster', 'Lichtkuppel mit Antrieb', 'Fensterantrieb', 'Rauchmelder für RWA', 'Wind-/Regenmelder'] },
+  { re: /rauchwarnmelder|rauchmelder/i, name: 'Rauchwarnmelder', fab: ['Hekatron', 'Ei Electronics', 'ABUS', 'Bosch', 'Siemens', 'Kidde'], typ: ['Batterie 10 Jahre', 'Funk vernetzt', 'Hitzewarnmelder (Küche)', 'Genius Plus', 'Ei650'] },
+  { re: /brandmelde|\bbma\b|melder/i, name: 'Melder', fab: ['Siemens', 'Bosch', 'Hekatron', 'Schrack Seconet', 'Esser', 'Labor Strauss'], typ: ['Optischer Rauchmelder', 'Wärmemelder', 'Handfeuermelder', 'Brandmeldezentrale', 'Feuerwehr-Bedienfeld'] },
+  { re: /sicherheitsbeleucht|notbeleucht|fluchtweg.*leucht|orientierungs/i, name: 'Leuchte', fab: ['Schrack', 'CEAG', 'RP-Technik', 'Inotec', 'Zumtobel', 'Beghelli', 'Cooper'], typ: ['Rettungszeichenleuchte', 'Einzelbatterieleuchte', 'Zentralbatterie-Leuchte', 'Sicherheitsleuchte'] },
+  { re: /hydrant|steigleitung|l[öo]schwasser/i, name: 'Wandhydrant', fab: ['Minimax', 'Total', 'Jockel', 'Hydrocontrol'], typ: ['Wandhydrant Typ F (formstabil)', 'Wandhydrant Typ S (Flachschlauch)', 'Steigleitung nass', 'Steigleitung trocken'] },
+  { re: /drucksteiger|druckerh[öo]h/i, name: 'Druckerhöhung', fab: ['KSB', 'Grundfos', 'Wilo', 'Lowara'], typ: ['Druckerhöhungsanlage', 'Pumpe', 'Steuerung'] },
+  { re: /sprinkler/i, name: 'Sprinkler', fab: ['Minimax', 'Viking', 'Tyco', 'Victaulic'], typ: ['Alarmventilstation', 'Sprinklerzentrale', 'Sprinkler-Pumpe'] },
+  { re: /l[öo]schdecke/i, name: 'Löschdecke', fab: ['Gloria', 'Jockel', 'Minimax'], typ: ['Löschdecke 1,2 × 1,8 m', 'Löschdecke 1,8 × 1,8 m'] }
+];
+function geraetArt(titel) { var t = String(titel || '').replace(/^Pos\.\s*\d+\s*[–-]\s*/, ''); for (var i = 0; i < GERAET_VORSCHLAG.length; i++) if (GERAET_VORSCHLAG[i].re.test(t)) return GERAET_VORSCHLAG[i]; return null; }
+function posTitel(g, key) { var l = stellenListePos(g); for (var i = 0; i < l.length; i++) if (l[i].key === key) return l[i].titel; return key; }
+function geraetOpts(a, k) { var o = ''; if (a) for (var i = 0; i < a[k].length; i++) o += '<option value="' + esc(a[k][i]) + '">'; return o; }
+/* Eingabefelder Fabrikat/Typ; p = Präfix der Feld-IDs */
+function geraetFelder(p, titel, st) {
+  st = st || {}; var a = geraetArt(titel);
+  return '<div class="two"><div><label>Fabrikat</label><input id="' + p + '_f" list="' + p + '_fl" value="' + esc(st.fabrikat || '') + '" placeholder="' + esc(a ? 'z. B. ' + a.fab[0] : 'Hersteller') + '" autocomplete="off"></div>' +
+    '<div><label>Typ / Modell</label><input id="' + p + '_t" list="' + p + '_tl" value="' + esc(st.typ || '') + '" placeholder="' + esc(a ? 'z. B. ' + a.typ[0] : 'Typ') + '" autocomplete="off"></div></div>' +
+    '<datalist id="' + p + '_fl">' + geraetOpts(a, 'fab') + '</datalist><datalist id="' + p + '_tl">' + geraetOpts(a, 'typ') + '</datalist>' +
+    '<div class="small" id="' + p + '_hn" style="margin-top:4px">' + (a ? 'Vorschläge erscheinen beim Antippen - oder frei eintragen.' : '') + '</div>';
+}
+function geraetVorschlagWechsel(p, titel) {
+  var a = geraetArt(titel), fl = $(p + '_fl'), tl = $(p + '_tl'), hn = $(p + '_hn');
+  if (fl) fl.innerHTML = geraetOpts(a, 'fab'); if (tl) tl.innerHTML = geraetOpts(a, 'typ');
+  var f = $(p + '_f'), t = $(p + '_t'); if (f) f.placeholder = a ? 'z. B. ' + a.fab[0] : 'Hersteller'; if (t) t.placeholder = a ? 'z. B. ' + a.typ[0] : 'Typ';
+  if (hn) hn.textContent = a ? 'Vorschläge erscheinen beim Antippen - oder frei eintragen.' : '';
+}
+/* Vorschlag für die Bezeichnung: "Feuerlöscher 4" (nächste Nummer) */
+function geraetNameVorschlag(g, key) {
+  var a = geraetArt(posTitel(g, key)), L = (g.stellen && g.stellen[key]) || [];
+  return (a ? a.name : 'Stelle') + ' ' + (L.length + 1);
+}
+function geraetInfo(st) { return [st.fabrikat, st.typ].filter(function (x) { return x; }).join(' · '); }
 function stellenListePos(g) {
   var vs = aktVorlagen(g), out = [], da = {};
   for (var i = 0; i < vs.length; i++) {
@@ -4773,9 +4816,10 @@ function stellenPos(key) {
   for (i = 0; i < l.length; i++) if (l[i].key === key) titel = l[i].titel;
   var L = (g.stellen && g.stellen[key]) || [], h = '<div style="font-weight:700;margin:6px 0 10px">' + esc(titel) + '</div>';
   if (!L.length) h += '<p class="small">Noch keine Stellen - die Position wird wie bisher einmal pro Gebäude abgefragt.</p>';
-  for (i = 0; i < L.length; i++) h += '<div class="row"><div class="m" onclick="stelleEdit(\'' + key + '\',\'' + L[i].id + '\')"><div class="t">' + esc(stelleLabel(L[i])) + '</div><div class="s">' + (L[i].code ? '🔗 vorhandener QR-Code verknüpft' : 'eigener QR-Code der App') + '</div></div>' +
+  for (i = 0; i < L.length; i++) h += '<div class="row"><div class="m" onclick="stelleEdit(\'' + key + '\',\'' + L[i].id + '\')"><div class="t">' + esc(stelleLabel(L[i])) + '</div><div class="s">' + (geraetInfo(L[i]) ? esc(geraetInfo(L[i])) + ' · ' : '') + (L[i].code ? '🔗 vorhandener QR-Code verknüpft' : 'eigener QR-Code der App') + '</div></div>' +
     '<button class="btn sm" onclick="stelleCode(\'' + key + '\',\'' + L[i].id + '\')">🔗 QR</button></div>';
-  h += '<div class="grp" style="margin-top:14px">Neue Stelle</div><div class="two"><div><label>Bezeichnung</label><input id="st_n" placeholder="z. B. Tür ' + (L.length + 1) + '"></div><div><label>Standort</label><input id="st_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+  h += '<div class="grp" style="margin-top:14px">Neue Stelle</div><div class="two"><div><label>Bezeichnung</label><input id="st_n" value="' + esc(geraetNameVorschlag(g, key)) + '"></div><div><label>Standort</label><input id="st_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+    geraetFelder('st', titel) +
     '<button class="btn pri full" style="margin-top:8px" onclick="stelleNeu(\'' + key + '\')">+ Stelle hinzufügen</button>' +
     '<div class="grp" style="margin-top:14px">Mehrere auf einmal</div><div class="two"><div><label>Name</label><input id="st_mn" placeholder="z. B. Feuerlöscher"></div><div><label>Anzahl</label><input id="st_mz" type="text" inputmode="numeric" placeholder="z. B. 12"></div></div>' +
     '<button class="btn full" style="margin-top:8px" onclick="stelleMehrere(\'' + key + '\')">Anlegen (Standorte danach eintragen)</button>';
@@ -4785,7 +4829,7 @@ function stellenSpeichern(g) { save('gebaeude'); STELLE_HDR = {}; }
 function stelleNeu(key) {
   var g = curGeb(), n = val('st_n'), o = val('st_o');
   if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
-  g.stellen[key].push({ id: uid(), name: n || ('Stelle ' + (g.stellen[key].length + 1)), ort: o });
+  g.stellen[key].push({ id: uid(), name: n || geraetNameVorschlag(g, key), ort: o, fabrikat: val('st_f'), typ: val('st_t') });
   stellenSpeichern(g); toast('Stelle angelegt'); stellenPos(key);
 }
 function stelleMehrere(key) {
@@ -4793,17 +4837,17 @@ function stelleMehrere(key) {
   if (!z) { toast('Bitte Anzahl eingeben'); return; }
   if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
   var start = g.stellen[key].length;
-  for (var i = 1; i <= z; i++) g.stellen[key].push({ id: uid(), name: n + ' ' + (start + i), ort: '' });
+  for (var i = 1; i <= z; i++) g.stellen[key].push({ id: uid(), name: n + ' ' + (start + i), ort: '', fabrikat: val('st_f'), typ: val('st_t') });
   stellenSpeichern(g); toast(z + ' Stellen angelegt'); stellenPos(key);
 }
 function stelleEdit(key, sid) {
   var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st) return;
-  var h = '<label>Bezeichnung</label><input id="se_n" value="' + esc(st.name) + '"><label>Standort</label><input id="se_o" value="' + esc(st.ort || '') + '">' +
+  var h = '<label>Bezeichnung</label><input id="se_n" value="' + esc(st.name) + '"><label>Standort</label><input id="se_o" value="' + esc(st.ort || '') + '">' + geraetFelder('se', posTitel(g, key), st) +
     '<label>Vorhandener QR-Code am Gerät</label><div class="small" style="word-break:break-all">' + (st.code ? esc(st.code) : 'keiner - die App erzeugt einen eigenen Code') + '</div>' +
     '<div class="btns"><button class="btn sm" onclick="stelleCode(\'' + key + '\',\'' + sid + '\')">🔗 QR einlesen</button>' + (st.code ? '<button class="btn sm" onclick="stelleCodeWeg(\'' + key + '\',\'' + sid + '\')">Verknüpfung lösen</button>' : '') + '</div>' +
     '<p class="small" style="margin-top:14px">Bereits beantwortete Fragen dieser Stelle bleiben in den Protokollen erhalten.</p>';
   modal('Stelle bearbeiten', h, [{ label: 'Entfernen', fn: function () { ask('Stelle „' + stelleLabel(st) + '“ entfernen? Bisherige Protokolle bleiben erhalten.', function () { var L = g.stellen[key]; L.splice(L.indexOf(st), 1); if (!L.length) delete g.stellen[key]; stellenSpeichern(g); stellenPos(key); }, 'Entfernen'); } },
-    { label: 'Speichern', cls: 'pri', fn: function () { st.name = val('se_n') || st.name; st.ort = val('se_o'); stellenSpeichern(g); stellenPos(key); } }]);
+    { label: 'Speichern', cls: 'pri', fn: function () { st.name = val('se_n') || st.name; st.ort = val('se_o'); st.fabrikat = val('se_f'); st.typ = val('se_t'); stellenSpeichern(g); stellenPos(key); } }]);
 }
 function stelleCode(key, sid) {
   var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st) return;
@@ -4819,18 +4863,24 @@ var UNB_CODE = '';
 function unbekZuordnen(code) {
   var g = curGeb(); if (!g) return; UNB_CODE = code;
   var l = stellenListePos(g), sm = g.stellen || {}, frei = '', i, j, opt = '';
+  /* Vorauswahl: Aufkleber der Brandschutzverwaltung für Feuerlöscher -> Position Feuerlöscher, sonst Brandschutztüren */
+  var istLoescher = /extinguisher|geraetetype=1\b/i.test(code), vorKey = '', vorTitel = '';
+  for (i = 0; i < l.length; i++) { if (istLoescher ? /^Pos\.\s*\d+\s*[–-]\s*(tragbare\s+)?feuerl[öo]sch/i.test(l[i].titel) : l[i].key === '62') { vorKey = l[i].key; vorTitel = l[i].titel; break; } }
+  if (!vorKey && istLoescher) for (i = 0; i < l.length; i++) if (/feuerl[öo]sch/i.test(l[i].titel)) { vorKey = l[i].key; vorTitel = l[i].titel; break; }
+  if (!vorKey && l.length) { vorKey = l[0].key; vorTitel = l[0].titel; }
   for (i = 0; i < l.length; i++) {
     var L = sm[l[i].key] || [];
     for (j = 0; j < L.length; j++) if (!L[j].code) frei += '<div class="row" onclick="unbekStelle(\'' + l[i].key + '\',\'' + L[j].id + '\')"><div class="m"><div class="t">' + esc(stelleLabel(L[j])) + '</div><div class="s">' + esc(l[i].titel) + '</div></div><span class="small">wählen ›</span></div>';
-    opt += '<option value="' + esc(l[i].key) + '"' + (l[i].key === '62' ? ' selected' : '') + '>' + esc(l[i].titel) + '</option>';
+    opt += '<option value="' + esc(l[i].key) + '"' + (l[i].key === vorKey ? ' selected' : '') + '>' + esc(l[i].titel) + '</option>';
   }
   var anl = '';
   for (i = 0; i < DB.anlagen.length; i++) { var a = DB.anlagen[i]; if (a.gid === g.id && !a.code) anl += '<div class="row" onclick="unbekAnlage(\'' + a.id + '\')"><div class="m"><div class="t">' + esc(anlName(a)) + '</div><div class="s">' + esc(a.standort || 'Prüfstelle (Prüffristen)') + '</div></div><span class="small">wählen ›</span></div>'; }
   var h = '<p class="small" style="line-height:1.45">Dieser QR-Aufkleber ist im Brandschutzbuch <b>noch nicht verknüpft</b> (z. B. ein Aufkleber aus der Brandschutzverwaltung). Wozu gehört er? Die Zuordnung wird gespeichert - beim nächsten Scan öffnet sich die Stelle sofort.</p>' +
     '<div class="small" style="word-break:break-all;opacity:.7;margin-bottom:6px">Code: ' + esc(code) + '</div>' +
     (frei ? '<div class="grp">Vorhandene Stelle ohne QR-Code</div>' + frei : '') +
-    '<div class="grp" style="margin-top:12px">Neue Stelle anlegen</div><label>Position</label><select id="ub_k">' + opt + '</select>' +
-    '<div class="two"><div><label>Bezeichnung</label><input id="ub_n" placeholder="z. B. Tür 4 / Feuerlöscher 7"></div><div><label>Standort</label><input id="ub_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+    '<div class="grp" style="margin-top:12px">Neue Stelle anlegen</div><label>Position</label><select id="ub_k" onchange="unbekPosWechsel()">' + opt + '</select>' +
+    '<div class="two"><div><label>Bezeichnung</label><input id="ub_n" value="' + esc(vorKey ? geraetNameVorschlag(g, vorKey) : '') + '"></div><div><label>Standort</label><input id="ub_o" placeholder="z. B. Keller Heizraum"></div></div>' +
+    geraetFelder('ub', vorTitel) +
     '<button class="btn pri full" style="margin-top:8px" onclick="unbekNeu()">Anlegen und verknüpfen</button>' +
     (anl ? '<div class="grp" style="margin-top:12px">Prüfstelle (Prüffristen)</div>' + anl : '');
   modal('Unbekannter QR-Code', h, [{ label: 'Abbrechen', fn: closeModal }, { label: 'Neu scannen', fn: function () { closeModal(); qrScan(); } }]);
@@ -4840,10 +4890,15 @@ function unbekFertig(g) {
   if (fc && fc.p) { toast('QR-Code verknüpft'); qrPosOeffnen(fc); } else if (fc && fc.a) { toast('QR-Code verknüpft'); qrOeffnen(fc.a); } else { toast('QR-Code verknüpft'); render(); }
 }
 function unbekStelle(key, sid) { var g = curGeb(), st = findById((g.stellen && g.stellen[key]) || [], sid); if (!st || !UNB_CODE) return; st.code = UNB_CODE; unbekFertig(g); }
+function unbekPosWechsel() {
+  var g = curGeb(), key = val('ub_k'), n = $('ub_n'), alt = n ? n.value : '';
+  geraetVorschlagWechsel('ub', posTitel(g, key));
+  if (n && (!alt || /^\S.* \d+$/.test(alt))) n.value = geraetNameVorschlag(g, key);
+}
 function unbekNeu() {
   var g = curGeb(), key = val('ub_k'); if (!key || !UNB_CODE) return;
   if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
-  g.stellen[key].push({ id: uid(), name: val('ub_n') || ('Stelle ' + (g.stellen[key].length + 1)), ort: val('ub_o'), code: UNB_CODE });
+  g.stellen[key].push({ id: uid(), name: val('ub_n') || geraetNameVorschlag(g, key), ort: val('ub_o'), fabrikat: val('ub_f'), typ: val('ub_t'), code: UNB_CODE });
   unbekFertig(g);
 }
 function unbekAnlage(aid) { var a = findById(DB.anlagen, aid); if (!a || !UNB_CODE) return; a.code = UNB_CODE; save('anlagen'); closeModal(); toast('QR-Code verknüpft'); qrOeffnen(a); }
@@ -4858,6 +4913,11 @@ function anlCode(aid) {
 }
 /* ---------- QR-Codes für die Punkte des Brandschutzbuchs (Begehungs-Positionen) ---------- */
 function qrPosKeyBasis(hdr) { var t = String(hdr).replace(/^Monatlich - /, ''), m = /^Pos\.\s*(\d+)/.exec(t); return m ? m[1] : 'h' + fnv(normTxt(t)).toString(36); }
+/* Stelle (mit Fabrikat/Typ) zu einem Abschnittsnamen der Begehung */
+function stelleZuSek(sek) {
+  var k = STELLE_HDR[sek]; if (!k) return null; var t = k.split('~'), g = curGeb();
+  return g && g.stellen && g.stellen[t[0]] ? findById(g.stellen[t[0]], t[1]) : null;
+}
 function qrPosKey(hdr) { return STELLE_HDR[hdr] || qrPosKeyBasis(hdr); }
 function qrPosListe(g) {
   var vs = aktVorlagen(g).slice(0), ord = { monatlich: 0, vierteljaehrlich: 1, halbjaehrlich: 2, jaehrlich: 3 }, out = [], da = {};
