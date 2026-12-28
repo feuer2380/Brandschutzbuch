@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.72';
-var APP_STAND = '28.12.2026 19:20';
+var APP_VERSION = '2.73';
+var APP_STAND = '28.12.2026 19:30';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5258,11 +5258,9 @@ function qrScanStop() {
 /* Einstellungen für schräge / kleine Etiketten: fast das ganze Bild auswerten (nicht nur ein kleines Quadrat), hohe Kamera-Auflösung, nur QR suchen */
 function qrLeserEinst() {
   var e = { fps: 15, rememberLastUsedCamera: false,
-    qrbox: function (vw, vh) { var m = Math.max(120, Math.floor(Math.min(vw, vh) * 0.92)); return { width: m, height: m }; },
-    videoConstraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    qrbox: function (vw, vh) { var m = Math.max(150, Math.floor(Math.min(vw, vh) * 0.8)); return { width: m, height: m }; },
+    videoConstraints: { facingMode: { ideal: 'environment' } },
     supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] };
-  try { if (window.Html5QrcodeSupportedFormats) e.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE]; } catch (x) {}
   return e;
 }
 function ladeH5(cb) {
@@ -5356,7 +5354,7 @@ function qrScan(ziel, titel) {
 /* gelesenen QR-Text auswerten - true = erledigt (Scanner zu), false = weiter scannen */
 function qrText(meinScan, txt) {
         if (txt && meinScan.ziel) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e9) {} meinScan.ziel(txt); return true; }
-        if (txt) { var kz = qrKurzFinde(txt); if (kz) { if (kz.fehlt) { var e3 = $('qr_st'); if (e3) e3.innerHTML = '<span style="color:var(--red2)">Dieser Brandschutzbuch-Code gehört zu keinem Gebäude auf diesem Gerät.</span>'; return false; } qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e6) {} if (kz.a) qrOeffnen(kz.a); else qrPosOeffnen(kz); return true; } }
+        if (txt) { var kz = qrKurzFinde(txt); if (kz) { if (kz.fehlt) { var e3 = $('qr_st'); if (e3) e3.innerHTML = '<span style="color:var(--red2)">Code ' + esc(txt) + ' gelesen, gehört aber zu keinem Gebäude auf diesem Gerät.</span>'; if (!meinScan.fehlGemeldet || meinScan.fehlGemeldet !== txt) { meinScan.fehlGemeldet = txt; try { if (navigator.vibrate) navigator.vibrate([60, 60, 60]); } catch (e7) {} toast('Code ' + txt + ' gelesen – gehört zu keinem Gebäude auf diesem Gerät'); } return false; } qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e6) {} if (kz.a) qrOeffnen(kz.a); else qrPosOeffnen(kz); return true; } }
         if (txt) { var fc = fremdCodeFinde(txt); if (fc) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e8) {} if (fc.a) qrOeffnen(fc.a); else qrPosOeffnen(fc); return true; } }
         if (txt) { var pq = qrPosFinde(txt); if (pq) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e0) {} qrPosOeffnen(pq); return true; } var a = qrFinde(txt); if (a) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} qrOeffnen(a); return true; } if (!/[#&?]q[rb]=/.test(txt) && curGeb()) { qrScanStop(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e7) {} unbekZuordnen(String(txt).replace(/^\s+|\s+$/g, '')); return true; } var e2 = $('qr_st'); if (e2) e2.innerHTML = '<span style="color:var(--red2)">Dieser QR-Code gehört zu keiner Prüfstelle auf diesem Gerät.</span>'; }
         return false;
