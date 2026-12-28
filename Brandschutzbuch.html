@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.68';
-var APP_STAND = '28.12.2026 18:15';
+var APP_VERSION = '2.69';
+var APP_STAND = '28.12.2026 18:45';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5237,6 +5237,17 @@ function qrScanStop() {
   try { if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) {}
 }
 /* derselbe bewährte QR-Leser wie in der Brandschutzverwaltung (html5-qrcode) */
+/* Einstellungen für schräge / kleine Etiketten: fast das ganze Bild auswerten (nicht nur ein kleines Quadrat), hohe Kamera-Auflösung, nur QR suchen */
+function qrLeserEinst() {
+  var e = { fps: 15, rememberLastUsedCamera: false,
+    qrbox: function (vw, vh) { var m = Math.max(120, Math.floor(Math.min(vw, vh) * 0.92)); return { width: m, height: m }; },
+    videoConstraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    showTorchButtonIfSupported: true, showZoomSliderIfSupported: true,
+    supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] };
+  try { if (window.Html5QrcodeSupportedFormats) e.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE]; } catch (x) {}
+  return e;
+}
 function ladeH5(cb) {
   if (window.Html5QrcodeScanner) { cb(true); return; }
   var urls = ['https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js', 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js', 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'], i = 0;
@@ -5286,7 +5297,7 @@ function qrScan(ziel, titel) {
       st('Auf <b>„Request Camera Permissions“</b> bzw. <b>„Start Scanning“</b> tippen und den QR-Code in den Rahmen halten.');
       var letzter = '', letzterT = 0;
       try {
-        meinScan.h5 = new window.Html5QrcodeScanner('qr_reader', { fps: 10, qrbox: { width: 250, height: 250 }, rememberLastUsedCamera: false, videoConstraints: { facingMode: { ideal: 'environment' } }, supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] }, false);
+        meinScan.h5 = new window.Html5QrcodeScanner('qr_reader', qrLeserEinst(), false);
         meinScan.h5.render(function (txt) {
           if (SCAN !== meinScan || !txt) return;
           var jetzt = Date.now(); if (txt === letzter && jetzt - letzterT < 2500) return; letzter = txt; letzterT = jetzt;
@@ -5307,7 +5318,7 @@ function qrScan(ziel, titel) {
     return;
   }
   function holeKamera(c) { return navigator.mediaDevices.getUserMedia(c); }
-  holeKamera({ video: { facingMode: { ideal: 'environment' } }, audio: false })['catch'](function (er) {
+  holeKamera({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })['catch'](function (er) {
     if (er && /NotAllowed|Security/i.test(er.name || '')) throw er;
     return holeKamera({ video: true, audio: false });
   }).then(function (stream) {
@@ -5339,7 +5350,7 @@ function qrLoop(meinScan, v, dec) {
   (function tick() {
     if (SCAN !== meinScan) return;
     if (v.readyState >= 2 && v.videoWidth) {
-      var sc = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+      var sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
       cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       dec(cv, function (txt) {
