@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.70';
-var APP_STAND = '28.12.2026 18:55';
+var APP_VERSION = '2.71';
+var APP_STAND = '28.12.2026 19:10';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -4972,6 +4972,23 @@ function qrPosPdf() {
   pdfReady(doc, 'QR-Etiketten_Brandschutzbuch_' + safeName(g.name) + '.pdf');
 }
 /* ---------- QR als Bild für Etikettendrucker (z. B. Katasymbol T80M): QR oben, Text darunter, reines Schwarz/Weiß ---------- */
+/* QR-Module für Thermodrucker zeichnen: Modulgröße durch 3 teilbar (300 und 203 dpi ergeben gleichmäßige Punkte),
+   schwarze Flächen ringsum etwas schmäler - der Drucker verläuft sonst und die weißen Lücken gehen zu */
+function qrModulMass(m) { return m >= 6 ? m - (m % 3) : m; }
+function qrModuleZeichnen(c, G, x0, y0, m) {
+  var n = G.length, g = m >= 6 ? Math.max(1, Math.round(m * 0.15)) : 0, r, k;
+  function b(rr, kk) { return rr >= 0 && kk >= 0 && rr < n && kk < n && G[rr][kk]; }
+  for (r = 0; r < n; r++) for (k = 0; k < n; k++) {
+    if (!G[r][k]) continue;
+    var x = x0 + k * m, y = y0 + r * m;
+    c.fillRect(x + g, y + g, m - 2 * g, m - 2 * g);
+    if (g) {
+      if (b(r, k + 1)) c.fillRect(x + m - g, y + g, 2 * g, m - 2 * g);
+      if (b(r + 1, k)) c.fillRect(x + g, y + m - g, m - 2 * g, 2 * g);
+      if (b(r, k + 1) && b(r + 1, k) && b(r + 1, k + 1)) c.fillRect(x + m - g, y + m - g, 2 * g, 2 * g);
+    }
+  }
+}
 function qrBildCanvas(it, gr) {
   var m = /^(\d+)x(\d+)$/.exec(gr || '50x50'), Wmm = m ? +m[1] : 50, Hmm = m ? +m[2] : 50, D = 12; /* 12 Punkte je mm = 300 dpi - so rechnet die Drucker-App intern, dadurch kaum Umrechnungs-Punkte */
   var W = Wmm * D, H = Hmm * D, pad = Math.round(1.5 * D), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -4999,8 +5016,8 @@ function qrBildCanvas(it, gr) {
   }
   if (Wmm / Hmm >= 1.4) {
     /* breites Etikett: QR links (so groß wie möglich), Text rechts */
-    var G2 = QRM.make(qrKurzVon(it.url)), n2 = G2.length, mod2 = Math.max(1, Math.floor((H - 2 * pad) / (n2 + 2))), qs2 = mod2 * n2, qy2 = Math.round((H - qs2) / 2), qx2 = pad;
-    for (var r2 = 0; r2 < n2; r2++) for (var c2 = 0; c2 < n2; c2++) if (G2[r2][c2]) c.fillRect(qx2 + c2 * mod2, qy2 + r2 * mod2, mod2, mod2);
+    var G2 = QRM.make(qrKurzVon(it.url)), n2 = G2.length, mod2 = qrModulMass(Math.max(1, Math.floor((H - 2 * pad) / (n2 + 2)))), qs2 = mod2 * n2, qy2 = Math.round((H - qs2) / 2), qx2 = pad;
+    qrModuleZeichnen(c, G2, qx2, qy2, mod2);
     var tx = qx2 + qs2 + pad, tw2 = W - tx - pad * 0.7, fG = Math.round(H / 6.2), fT = Math.round(Math.max(fG * 0.7, D * 2.6)), fK = Math.round(Math.max(fG * 0.55, D * 2.2));
     fT = passend(it.titel, fT, true, tw2); fK = Math.min(fK, passend((it.unter || '') + ' ' + (it.geb || ''), fK, false, tw2));
     var zT2 = umbruch(it.titel, fT, true, tw2, 3), zU2 = it.unter ? umbruch(it.unter, fK, false, tw2, 2) : [], zG2 = it.geb ? umbruch(it.geb, fK, false, tw2, 2) : [];
@@ -5031,9 +5048,10 @@ function qrBildCanvas(it, gr) {
     else break;
     mass();
   }
+  mod = qrModulMass(mod);
   var qs = mod * n;
   var qx = Math.round((W - qs) / 2), qy = pad + mod;
-  for (var r = 0; r < n; r++) for (var cc = 0; cc < n; cc++) if (G[r][cc]) c.fillRect(qx + cc * mod, qy + r * mod, mod, mod);
+  qrModuleZeichnen(c, G, qx, qy, mod);
   var y = qy + qs + Math.round(mod * 1.6) + fsG * 0.8; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   c.font = 'bold ' + fsG + 'px Helvetica, Arial, sans-serif'; c.fillText(it.gross || '', W / 2, y); y += fsT * 1.15;
   c.font = 'bold ' + fsT + 'px Helvetica, Arial, sans-serif'; for (var a = 0; a < zT.length; a++) { c.fillText(zT[a], W / 2, y); y += fsT * 1.12; }
