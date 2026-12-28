@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.75';
-var APP_STAND = '28.12.2026 20:15';
+var APP_VERSION = '2.76';
+var APP_STAND = '28.12.2026 21:15';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -2165,7 +2165,7 @@ function startBegehung(vid, per, bid, qrSek) {
     BEG.st.push(ap && ap.status ? ap.status : ''); BEG.mk[BEG.st.length - 1] = !!(ap && ap.status && ptMangel(ap));
   }
   var st0 = ex ? begStand(ex) : null;
-  var h = (qrSek ? '<div class="hint" style="margin-top:10px;border-left:4px solid var(--red2)"><b>QR-Punkt: ' + esc(qrSek) + '</b>' + (function () { var st = stelleZuSek(qrSek), gi = st ? geraetInfo(st) : ''; return gi ? '<div style="font-size:16px;font-weight:700;margin-top:4px">Gerät: ' + esc(gi) + '</div>' : (st ? '<div class="small" style="margin-top:4px">Fabrikat/Typ noch nicht eingetragen - <span class="lnk" onclick="stelleEdit(\'' + STELLE_HDR[qrSek].split('~')[0] + '\',\'' + st.id + '\')">jetzt eintragen</span></div>' : ''); })() + '<br>Es werden nur die Fragen dieses Punktes angezeigt. <span class="lnk" onclick="begQrAlle()">Alle Punkte zeigen</span>' +
+  var h = (qrSek ? '<div class="hint" style="margin-top:10px;border-left:4px solid var(--red2)"><b>QR-Punkt: ' + esc(qrSek) + '</b>' + (function () { var st = stelleZuSek(qrSek), gi = st ? geraetInfo(st) : ''; return gi ? '<div style="font-size:16px;font-weight:700;margin-top:4px">Gerät: ' + esc(gi) + '</div>' : (st ? '<div class="small" style="margin-top:4px">Fabrikat/Typ noch nicht eingetragen - <span class="lnk" onclick="stelleEdit(\'' + STELLE_HDR[qrSek].split('~')[0] + '\',\'' + st.id + '\')">jetzt eintragen</span></div>' : '<div style="margin-top:8px"><button class="btn sm" onclick="qrStelleWahl(\'' + STATE.gid + '\',\'' + qrPosKeyBasis(qrSek) + '\')">&#10133; Welche Anlage? (mehrere vorhanden)</button></div>'); })() + '<br>Es werden nur die Fragen dieses Punktes angezeigt. <span class="lnk" onclick="begQrAlle()">Alle Punkte zeigen</span>' +
     '<div style="margin-top:8px;display:flex;align-items:center;gap:10px"><button class="btn sm" onclick="$(\'bqf\').click()">📷 Foto zur Kontrolle</button><span id="bqfn" class="small"></span><input id="bqf" type="file" accept="image/*" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="begQrFoto(this)"></div>' +
     '<div class="small" style="margin-top:4px">Wird automatisch im Bericht vom Tag protokolliert.</div></div>' : '') +
     '<div class="small" style="margin-top:8px">' + esc(curGeb().name) + ' - ' + artLabel(v.art) + ' - ' + nFragen(v) + ' Fragen' + (v.mitMonat ? ' (inkl. monatliche Fragen)' : '') + '</div>' +
@@ -4759,7 +4759,7 @@ var GERAET_VORSCHLAG = [
   { re: /brandschutzt[üu]r|rauchschutzt[üu]r|t[üu]ren|\btore\b/i, name: 'Tür', fab: ['Hörmann', 'Teckentrup', 'Novoferm', 'Schörghuber', 'Riexinger', 'Schüco', 'Forster', 'Wiener Türen'],
     typ: ['EI2 30-C (T30) einflügelig', 'EI2 30-C (T30) zweiflügelig', 'EI2 60-C', 'EI2 90-C (T90)', 'EI2 30-C Sm (T30-RS)', 'E 30 Rauchschutz', 'Feuerschutztor'] },
   { re: /klappe/i, name: 'Brandschutzklappe', fab: ['TROX', 'Schako', 'Wildeboer', 'Lindab', 'Systemair', 'Rf-Technologies'], typ: ['mit Schmelzlot', 'mit Motor (24 V)', 'mit Motor (230 V)', 'FKR-EU', 'FK2-EU', 'Entrauchungsklappe'] },
-  { re: /rwa|rauch.*abzug|rauchabzug|entrauch/i, name: 'RWA', fab: ['D+H', 'Aumüller', 'GEZE', 'SIMON RWA', 'STG-Beikirch', 'Gretsch-Unitas', 'Kingspan'], typ: ['RWA-Zentrale', 'RWA-Taster', 'Lichtkuppel mit Antrieb', 'Fensterantrieb', 'Rauchmelder für RWA', 'Wind-/Regenmelder'] },
+  { re: /rwa|rauch.*abzug|rauchabzug|entrauch|rauchentl[üu]ft|rauch- und w[äa]rmeabzug/i, name: 'RWA', fab: ['D+H', 'Aumüller', 'GEZE', 'SIMON RWA', 'STG-Beikirch', 'Gretsch-Unitas', 'Kingspan'], typ: ['RWA-Zentrale', 'RWA-Taster', 'Lichtkuppel mit Antrieb', 'Fensterantrieb', 'Rauchmelder für RWA', 'Wind-/Regenmelder'] },
   { re: /rauchwarnmelder|rauchmelder/i, name: 'Rauchwarnmelder', fab: ['Hekatron', 'Ei Electronics', 'ABUS', 'Bosch', 'Siemens', 'Kidde'], typ: ['Batterie 10 Jahre', 'Funk vernetzt', 'Hitzewarnmelder (Küche)', 'Genius Plus', 'Ei650'] },
   { re: /brandmelde|\bbma\b|melder/i, name: 'Melder', fab: ['Siemens', 'Bosch', 'Hekatron', 'Schrack Seconet', 'Esser', 'Labor Strauss'], typ: ['Optischer Rauchmelder', 'Wärmemelder', 'Handfeuermelder', 'Brandmeldezentrale', 'Feuerwehr-Bedienfeld'] },
   { re: /sicherheitsbeleucht|notbeleucht|fluchtweg.*leucht|orientierungs/i, name: 'Leuchte', fab: ['Schrack', 'CEAG', 'RP-Technik', 'Inotec', 'Zumtobel', 'Beghelli', 'Cooper'], typ: ['Rettungszeichenleuchte', 'Einzelbatterieleuchte', 'Zentralbatterie-Leuchte', 'Sicherheitsleuchte'] },
@@ -5231,6 +5231,8 @@ function qrKurzFinde(txt) {
   var k = m[1].toUpperCase(), i, j;
   for (i = 0; i < DB.anlagen.length; i++) if (fnv('qr=' + DB.anlagen[i].id).toString(36).toUpperCase() === k) return { a: DB.anlagen[i] };
   for (i = 0; i < DB.gebaeude.length; i++) { var g = DB.gebaeude[i], l = qrPosListe(g); for (j = 0; j < l.length; j++) if (fnv('qb=' + g.id + '~' + l[j].key).toString(36).toUpperCase() === k) return { g: g, p: l[j] }; }
+  /* Etikett einer ganzen Position, für die inzwischen einzelne Stellen (z. B. 6 RWA-Anlagen) angelegt sind */
+  for (i = 0; i < DB.gebaeude.length; i++) { var g2 = DB.gebaeude[i], sm = g2.stellen || {}; for (var kk in sm) if (sm[kk] && sm[kk].length && fnv('qb=' + g2.id + '~' + kk).toString(36).toUpperCase() === k) return { g: g2, p: null, basis: kk }; }
   return { fehlt: true };
 }
 function qrPosFinde(txt) {
@@ -5239,12 +5241,43 @@ function qrPosFinde(txt) {
   var g = findById(DB.gebaeude, m[1]); if (!g) return null;
   var l = qrPosListe(g);
   for (var i = 0; i < l.length; i++) if (l[i].key === m[2]) return { g: g, p: l[i] };
+  if (g.stellen && g.stellen[m[2]] && g.stellen[m[2]].length) return { g: g, p: null, basis: m[2] };
   return { g: g, p: null };
+}
+/* Nach dem Scan: welche Stelle (z. B. welche der 6 RWA-Anlagen / welches Stiegenhaus)? - wählen oder gleich neu anlegen */
+function qrStelleWahl(gid, key) {
+  var g = findById(DB.gebaeude, gid); if (!g) return;
+  if (STATE.gid !== gid) { STATE.gid = gid; try { localStorage.setItem('bsb_gid', gid); } catch (e) {} render(); }
+  var titel = posTitel(g, key), L = (g.stellen && g.stellen[key]) || [], h = '<div style="font-weight:700;margin:4px 0 8px">' + esc(titel) + '</div>';
+  if (L.length) {
+    h += '<div class="grp">Welche Anlage prüfen Sie?</div>';
+    for (var i = 0; i < L.length; i++) h += '<div class="row" onclick="qrStelleOeffnen(\'' + gid + '\',\'' + key + '\',\'' + L[i].id + '\')"><div class="m"><div class="t">' + esc(stelleLabel(L[i])) + '</div>' + (geraetInfo(L[i]) ? '<div class="s">' + esc(geraetInfo(L[i])) + '</div>' : '') + '</div><span style="font-size:20px;opacity:.5">&rsaquo;</span></div>';
+  } else h += '<p class="small" style="line-height:1.45">Gibt es diesen Punkt mehrfach (z. B. 6 Rauchabzugsanlagen in verschiedenen Stiegenhäusern), legen Sie hier jede Anlage an. Danach wird jede eigens geprüft und im Bericht mit ihrem Namen und Standort geführt.</p>';
+  h += '<div class="grp" style="margin-top:12px">Neue Anlage anlegen</div><div class="two"><div><label>Bezeichnung</label><input id="sw_n" value="' + esc(geraetNameVorschlag(g, key)) + '"></div><div><label>Standort</label><input id="sw_o" placeholder="z. B. Stiegenhaus 2"></div></div>' +
+    geraetFelder('sw', titel) +
+    '<button class="btn pri full" style="margin-top:8px" onclick="qrStelleNeu(\'' + gid + '\',\'' + key + '\')">+ Anlegen und prüfen</button>';
+  modal('Welche Anlage?', h, [{ label: 'Abbrechen', fn: closeModal }]);
+}
+function qrStelleNeu(gid, key) {
+  var g = findById(DB.gebaeude, gid); if (!g) return;
+  if (!g.stellen) g.stellen = {}; if (!g.stellen[key]) g.stellen[key] = [];
+  var st = { id: uid(), name: val('sw_n') || geraetNameVorschlag(g, key), ort: val('sw_o'), fabrikat: val('sw_f'), typ: val('sw_t') };
+  g.stellen[key].push(st); stellenSpeichern(g); toast('Anlage angelegt');
+  qrStelleOeffnen(gid, key, st.id);
+}
+function qrStelleOeffnen(gid, key, sid) {
+  var g = findById(DB.gebaeude, gid); if (!g) return;
+  closeModal();
+  var l = qrPosListe(g), ziel = key + '~' + sid;
+  for (var i = 0; i < l.length; i++) if (l[i].key === ziel) { qrPosOeffnen({ g: g, p: l[i] }); return; }
+  info('QR-Code', '<p>Diese Anlage ist in den Begehungen dieses Gebäudes nicht enthalten.</p>');
 }
 function qrPosOeffnen(r) {
   if (r.g.id !== STATE.gid) { STATE.gid = r.g.id; try { localStorage.setItem('bsb_gid', r.g.id); } catch (e) {} }
   if (STATE.tab === 'alle' || STATE.tab === 'home' || STATE.tab === 'scan') STATE.tab = 'beg';
   render();
+  if (!r.p && r.basis) { qrStelleWahl(r.g.id, r.basis); return; }
+  if (r.p && r.p.key.indexOf('~') < 0 && r.g.stellen && r.g.stellen[r.p.key] && r.g.stellen[r.p.key].length) { qrStelleWahl(r.g.id, r.p.key); return; }
   if (!r.p) { info('QR-Code', '<p>Dieser Punkt ist in den Begehungen dieses Gebäudes nicht (mehr) enthalten.</p>'); return; }
   var cur = perOf(r.p.vart, todayStr()), fertig = begFor(r.p.vid, cur);
   startBegehung(r.p.vid, cur, fertig ? fertig.id : null, r.p.sek);
