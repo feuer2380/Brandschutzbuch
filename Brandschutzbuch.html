@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.71';
-var APP_STAND = '28.12.2026 19:10';
+var APP_VERSION = '2.72';
+var APP_STAND = '28.12.2026 19:20';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -4976,7 +4976,7 @@ function qrPosPdf() {
    schwarze Flächen ringsum etwas schmäler - der Drucker verläuft sonst und die weißen Lücken gehen zu */
 function qrModulMass(m) { return m >= 6 ? m - (m % 3) : m; }
 function qrModuleZeichnen(c, G, x0, y0, m) {
-  var n = G.length, g = m >= 6 ? Math.max(1, Math.round(m * 0.15)) : 0, r, k;
+  var n = G.length, g = 0, r, k; /* keine Verkleinerung: der Katasymbol druckt eher dünn, verkleinerte Punkte waren nicht mehr lesbar */
   function b(rr, kk) { return rr >= 0 && kk >= 0 && rr < n && kk < n && G[rr][kk]; }
   for (r = 0; r < n; r++) for (k = 0; k < n; k++) {
     if (!G[r][k]) continue;
