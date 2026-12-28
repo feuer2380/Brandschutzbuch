@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.69';
-var APP_STAND = '28.12.2026 18:45';
+var APP_VERSION = '2.70';
+var APP_STAND = '28.12.2026 18:55';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -5243,7 +5243,6 @@ function qrLeserEinst() {
     qrbox: function (vw, vh) { var m = Math.max(120, Math.floor(Math.min(vw, vh) * 0.92)); return { width: m, height: m }; },
     videoConstraints: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
     experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-    showTorchButtonIfSupported: true, showZoomSliderIfSupported: true,
     supportedScanTypes: [window.Html5QrcodeScanType.SCAN_TYPE_CAMERA] };
   try { if (window.Html5QrcodeSupportedFormats) e.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE]; } catch (x) {}
   return e;
