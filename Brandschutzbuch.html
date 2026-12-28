@@ -104,7 +104,7 @@ textarea{min-height:80px;resize:vertical}
 <header>
   <div class="brand"><img id="hdrLogo" alt="Wolfgang Janiba Brandschutzbuch"></div>
   <select id="gebSel" onchange="gebSelChange(this)"></select>
-  <button class="icon" onclick="qrScan()" aria-label="QR scannen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v3M7 17v-3h3"/></svg></button>
+  <button class="icon" onclick="goTab('scan')" aria-label="QR scannen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v3M7 17v-3h3"/></svg></button>
   <button class="icon" onclick="openSettings()" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
 <main id="view"></main>
@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.74';
-var APP_STAND = '28.12.2026 19:55';
+var APP_VERSION = '2.75';
+var APP_STAND = '28.12.2026 20:15';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -1146,9 +1146,10 @@ var ICONS = {
   anl: '<path d="M9 3h6v3H9z"/><path d="M8 6h8l1 3v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9z"/><path d="M15 4h3v3"/>',
   beg: '<path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="M9 13l2 2 4-4"/>',
   mae: '<path d="M12 3l9.5 17H2.5z"/><path d="M12 10v4"/><path d="M12 17.5v.5"/>',
-  ber: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>'
+  ber: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9h2v2H9zM13 13h2v2h-2zM13 9h2v2h-2zM9 13h2v2H9z"/>'
 };
-var TABS = [['home', 'Übersicht'], ['anl', 'Prüffristen'], ['beg', 'Begehung'], ['mae', 'Mängel'], ['ber', 'Bericht']];
+var TABS = [['home', 'Übersicht'], ['anl', 'Prüffristen'], ['scan', 'Scan'], ['beg', 'Begehung'], ['mae', 'Mängel'], ['ber', 'Bericht']];
 function renderTabs() {
   var h = '', mo = STATE.gid ? offeneMaengel().length : 0;
   for (var i = 0; i < TABS.length; i++) {
@@ -1175,7 +1176,7 @@ function gebSelChange(s) {
   STATE.gid = s.value; try { localStorage.setItem('bsb_gid', s.value); } catch (e) {}
   render();
 }
-function goTab(t) { if (t === 'start') t = DB.gebaeude.length > 1 ? 'alle' : 'home'; STATE.tab = t; render(); window.scrollTo(0, 0); }
+function goTab(t) { if (t === 'start') t = DB.gebaeude.length > 1 ? 'alle' : 'home'; if (t === 'scan') SCAN_PAUSE = false; STATE.tab = t; render(); window.scrollTo(0, 0); }
 /* ---------- Checklisten je Gebäude (z. B. nur vierteljährlich) ---------- */
 function aktVorlagen(g) {
   g = g || curGeb(); var aus = (g && g.ohneVorlagen) || [], r = [];
@@ -1301,7 +1302,8 @@ function viewAlle() {
 }
 function gebOeffnen(id) { STATE.gid = id; try { localStorage.setItem('bsb_gid', id); } catch (e) {} goTab('home'); }
 function render() {
-  if (!curGeb() && STATE.tab !== 'alle') STATE.tab = 'home';
+  scanSeiteStop();
+  if (!curGeb() && STATE.tab !== 'alle' && STATE.tab !== 'scan') STATE.tab = 'home';
   if (STATE.tab === 'alle' && !DB.gebaeude.length) STATE.tab = 'home';
   renderGebSel(); renderTabs();
   var v = $('view');
@@ -1311,6 +1313,7 @@ function render() {
   else if (STATE.tab === 'beg') v.innerHTML = viewBegehungen();
   else if (STATE.tab === 'mae') v.innerHTML = viewMaengel();
   else if (STATE.tab === 'ber') v.innerHTML = viewBericht();
+  else if (STATE.tab === 'scan') { v.innerHTML = viewScan(); scanSeiteStart(); }
 }
 
 /* ---------- Auswertungen ---------- */
@@ -5240,7 +5243,7 @@ function qrPosFinde(txt) {
 }
 function qrPosOeffnen(r) {
   if (r.g.id !== STATE.gid) { STATE.gid = r.g.id; try { localStorage.setItem('bsb_gid', r.g.id); } catch (e) {} }
-  if (STATE.tab === 'alle' || STATE.tab === 'home') STATE.tab = 'beg';
+  if (STATE.tab === 'alle' || STATE.tab === 'home' || STATE.tab === 'scan') STATE.tab = 'beg';
   render();
   if (!r.p) { info('QR-Code', '<p>Dieser Punkt ist in den Begehungen dieses Gebäudes nicht (mehr) enthalten.</p>'); return; }
   var cur = perOf(r.p.vart, todayStr()), fertig = begFor(r.p.vid, cur);
@@ -5255,6 +5258,42 @@ function qrScanStop() {
   try { if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) {}
 }
 /* derselbe bewährte QR-Leser wie in der Brandschutzverwaltung (html5-qrcode) */
+/* ---------- eigene Scan-Seite (wie in der Brandschutzverwaltung: Kamera direkt auf der Seite) ---------- */
+var SEITE_SCAN = null, SCAN_PAUSE = false;
+function scanSeiteStop() {
+  if (!SEITE_SCAN) return; var s = SEITE_SCAN; SEITE_SCAN = null;
+  try { if (s.h5) s.h5.clear()['catch'](function () {}); } catch (e) {}
+}
+function viewScan() {
+  var h = '<div class="card"><div style="font-weight:800;font-size:17px;margin-bottom:4px">📷 QR-Code scannen</div><div class="small" style="line-height:1.45">Aufkleber an einer Anlage oder einem Begehungspunkt scannen – die App öffnet sofort die richtige Stelle. Zuerst <b>„Request Camera Permissions“</b>, dann <b>„Start Scanning“</b> tippen.</div></div>';
+  if (SCAN_PAUSE) return h + '<div class="card" style="text-align:center"><div class="small" style="margin-bottom:10px">Code erkannt.</div><button class="btn pri full" onclick="SCAN_PAUSE=false;render()">📷 Nächsten Code scannen</button></div>' + verFooter();
+  return h + '<div class="card"><div id="scanSeiteReader" style="width:100%;border-radius:8px;overflow:hidden;background:#fff"></div><div id="scanSeiteSt" class="small" style="margin-top:8px;line-height:1.4">QR-Leser wird geladen ...</div>' +
+    '<button class="btn full" style="margin-top:10px" onclick="qrScan()">📷 Foto vom QR-Code / Nummer eingeben</button></div>' + verFooter();
+}
+function scanSeiteStart() {
+  if (SCAN_PAUSE || SEITE_SCAN) return;
+  var meine = { h5: null }; SEITE_SCAN = meine;
+  ladeH5(function (ok) {
+    if (SEITE_SCAN !== meine || !$('scanSeiteReader')) return;
+    var st = $('scanSeiteSt');
+    if (!ok) { if (st) st.innerHTML = 'Der QR-Leser konnte nicht geladen werden (keine Internetverbindung?). Unten „Foto vom QR-Code“ verwenden.'; return; }
+    if (st) st.innerHTML = '';
+    var letzter = '', letzterT = 0;
+    try {
+      meine.h5 = new window.Html5QrcodeScanner('scanSeiteReader', qrLeserEinst(), false);
+      meine.h5.render(function (txt) {
+        if (SEITE_SCAN !== meine || !txt) return;
+        var jetzt = Date.now(); if (txt === letzter && jetzt - letzterT < 2500) return; letzter = txt; letzterT = jetzt;
+        SCAN_PAUSE = true;
+        var erledigt = false;
+        try { erledigt = qrText({ aktiv: true, ziel: null }, txt); } catch (e) { erledigt = false; }
+        if (!erledigt) { SCAN_PAUSE = false; var s2 = $('scanSeiteSt'); if (s2) s2.innerHTML = '<span style="color:var(--red2)">Gelesen: ' + esc(txt) + ' – unbekannter Code.</span>'; return; }
+        if (SEITE_SCAN === meine) scanSeiteStop();
+        if (STATE.tab === 'scan') render();
+      }, function () {});
+    } catch (e9) { SEITE_SCAN = null; if (st) st.innerHTML = 'Kamera konnte nicht gestartet werden: ' + esc(e9 && e9.message ? e9.message : String(e9)); }
+  });
+}
 /* Einstellungen für schräge / kleine Etiketten: fast das ganze Bild auswerten (nicht nur ein kleines Quadrat), hohe Kamera-Auflösung, nur QR suchen */
 function qrLeserEinst() {
   /* wieder genau die ursprüngliche, am iPhone bewährte Einstellung */
@@ -5282,6 +5321,7 @@ function ladeJsQr(cb) {
 }
 function qrScan(ziel, titel) {
   qrScanStop();
+  if (STATE.tab === 'scan' && SEITE_SCAN) { SCAN_PAUSE = true; render(); }
   var h = '<div id="qr_reader" style="display:none;margin-top:8px;background:#fff;border-radius:12px;overflow:hidden"></div>' +
     '<div id="qr_box" style="position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin-top:8px">' +
     '<video id="qr_vid" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
