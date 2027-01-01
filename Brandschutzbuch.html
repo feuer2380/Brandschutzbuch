@@ -116,8 +116,8 @@ textarea{min-height:80px;resize:vertical}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 /* Brandschutzbuch - lokale Web-App (Janiba Brandschutztechnik GmbH) */
-var APP_VERSION = '2.76';
-var APP_STAND = '28.12.2026 21:15';
+var APP_VERSION = '2.77';
+var APP_STAND = '01.01.2027 12:30';
 var UPD = null;
 /* ---------- Prüffristen-Sperre: Fristen und Prüfungen nur durch die Fachfirma ---------- */
 function pfJanibaLizenz() { return normName(DB.settings && DB.settings.lizenzName).indexOf('JANIBA') >= 0; }
@@ -1187,7 +1187,7 @@ function aktVorlagen(g) {
 function mitGeb(gid, fn) { var alt = STATE.gid; STATE.gid = gid; try { return fn(); } finally { STATE.gid = alt; } }
 function gebLage(g) {
   return mitGeb(g.id, function () {
-    var t = todayStr(), y = +t.substr(0, 4), r = { anlUe: [], anlF: [], mo: offeneMaengel(), moUe: [], fehlt: [], akt: [], lauf: [], fs: [], stufe: 0 };
+    var t = todayStr(), y = STATE.alleJahr || +t.substr(0, 4), r = { anlUe: [], anlF: [], mo: offeneMaengel(), moUe: [], fehlt: [], akt: [], lauf: [], fs: [], stufe: 0 };
     var al = byG(DB.anlagen);
     for (var i = 0; i < al.length; i++) { var d = daysUntil(al[i].naechstePruefung); if (d === null) continue; if (d < 0) r.anlUe.push(al[i]); else if (d <= 30) r.anlF.push(al[i]); }
     for (var m = 0; m < r.mo.length; m++) if (r.mo[m].frist && r.mo[m].frist < t) r.moUe.push(r.mo[m]);
@@ -1222,7 +1222,7 @@ function alleZelle(s, txt, titel) {
 }
 function alleStreifen(g) {
   return mitGeb(g.id, function () {
-    var y = +todayStr().substr(0, 4), vs = aktVorlagen(g), h = '', ord = { monatlich: 0, halbjaehrlich: 1, vierteljaehrlich: 2, jaehrlich: 3 };
+    var y = STATE.alleJahr || +todayStr().substr(0, 4), vs = aktVorlagen(g), h = '', ord = { monatlich: 0, halbjaehrlich: 1, vierteljaehrlich: 2, jaehrlich: 3 };
     var pv = []; for (var i = 0; i < vs.length; i++) if (isPerArt(vs[i].art)) pv.push(vs[i]);
     pv.sort(function (a, b) { return ord[a.art] - ord[b.art]; });
     for (var k = 0; k < pv.length; k++) {
@@ -1232,7 +1232,7 @@ function alleStreifen(g) {
         var s = perStatus(v.id, ps[0]), a = s.sd ? s.sd.a : (s.k === 'ok' ? 1 : 0), n = s.sd ? s.sd.n : 1, pc = s.k === 'ok' ? 100 : Math.round(100 * a / Math.max(1, n));
         var col = s.k === 'ok' ? '#16a34a' : (s.k === 'fehlt' || s.k === 'unvoll') ? '#dc2626' : '#f59e0b';
         h += '<div style="flex:1;height:24px;border-radius:5px;background:#eceff3;position:relative;overflow:hidden"><div style="position:absolute;left:0;top:0;bottom:0;width:' + pc + '%;background:' + col + '"></div>' +
-          '<div style="position:relative;text-align:center;line-height:24px;font-size:11px;font-weight:700;color:' + (pc > 55 ? '#fff' : '#334155') + '">' + (s.k === 'ok' ? '&#10003; erledigt' : s.sd ? s.sd.a + ' / ' + s.sd.n + ' Fragen' : 'noch nicht begonnen') + '</div></div>';
+          '<div style="position:relative;text-align:center;line-height:24px;font-size:11px;font-weight:700;color:' + (pc > 55 ? '#fff' : '#334155') + '">' + (s.k === 'ok' ? '&#10003; erledigt' : s.sd ? s.sd.a + ' / ' + s.sd.n + ' Fragen' : s.k === 'fehlt' ? '<span style="color:#dc2626">fehlt</span>' : 'noch nicht begonnen') + '</div></div>';
       } else {
         for (var j = 0; j < ps.length; j++) {
           var st = perStatus(v.id, ps[j]);
@@ -1246,6 +1246,8 @@ function alleStreifen(g) {
   });
 }
 function alleFilter(f) { STATE.alleFilter = f; render(); }
+/* Jahr im Überblick wählen - gilt auch für die Begehungs-Ansicht der Gebäude */
+function alleJahr(y) { var jetzt = +todayStr().substr(0, 4); STATE.alleJahr = y === jetzt ? 0 : y; STATE.begJahr = y; render(); }
 function alleDetails(id, ev) { if (ev) ev.stopPropagation(); STATE.alleOffen = STATE.alleOffen || {}; STATE.alleOffen[id] = !STATE.alleOffen[id]; render(); }
 function viewAlle() {
   var gs = DB.gebaeude.slice(), lagen = {}, sum = { ue: 0, mo: 0, moUe: 0, n: [0, 0, 0] };
@@ -1257,7 +1259,11 @@ function viewAlle() {
     return '<div onclick="alleFilter(' + (an ? -1 : stufe) + ')" style="flex:1;cursor:pointer;border-radius:12px;padding:10px 6px;text-align:center;background:' + (an ? farbe : 'var(--card,#fff)') + ';border:2px solid ' + farbe + ';color:' + (an ? '#fff' : farbe) + '">' +
       '<div style="font-size:26px;font-weight:800;line-height:1">' + zahl + '</div><div style="font-size:12px;font-weight:700;margin-top:4px">' + txt + '</div></div>';
   }
+  var jy = STATE.alleJahr || +todayStr().substr(0, 4), jetztJ = +todayStr().substr(0, 4);
   var h = updBanner() + '<h2>Alle Gebäude</h2>' +
+    '<div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px"><button class="btn sm" onclick="alleJahr(' + (jy - 1) + ')">&#9664; ' + (jy - 1) + '</button>' +
+    '<b style="font-size:22px">' + jy + '</b><button class="btn sm" onclick="alleJahr(' + (jy + 1) + ')">' + (jy + 1) + ' &#9654;</button></div>' +
+    (jy !== jetztJ ? '<div class="hint" style="margin-bottom:12px;text-align:center">Sie sehen das Jahr <b>' + jy + '</b>. <span class="lnk" onclick="alleJahr(' + jetztJ + ')">Zurück zu ' + jetztJ + '</span></div>' : '') +
     '<div style="display:flex;gap:8px;margin-bottom:10px">' + kachel(2, sum.n[2], 'überfällig', '#dc2626') + kachel(1, sum.n[1], 'offen', '#d97706') + kachel(0, sum.n[0], 'erledigt', '#16a34a') + '</div>' +
     '<div class="small" style="text-align:center;margin-bottom:12px">' + gs.length + ' Gebäude &middot; <b style="color:' + (sum.mo ? 'var(--red2)' : 'inherit') + '">' + sum.mo + ' offene Mängel</b>' + (sum.moUe ? ' (' + sum.moUe + ' Frist vorbei)' : '') + ' &middot; ' + sum.ue + ' Prüffristen überfällig' + (f >= 0 ? ' &middot; <span class="lnk" onclick="alleFilter(-1)">alle zeigen</span>' : '') + '</div>' +
     '<div class="small" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:12px">' +
